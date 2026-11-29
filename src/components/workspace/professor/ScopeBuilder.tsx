@@ -106,7 +106,7 @@ export function ScopeBuilder({ onNavigate, onToast, editScopeId, externalError, 
     if (!materialId) { onToast(t('먼저 강의자료를 선택해 주세요.')); return; }
     setBusy(true);
     try {
-      const generated = await requestExercises({ courseId, materialId, startPage: from, endPage: to, exerciseType, count: 5 });
+      const generated = await requestExercises({ courseId, materialId, startPage: from, endPage: to, exerciseType, count: 5, sectionId, week, title: chosen.join(' · ') || topic });
       const nextExercises = generated.questions.map((question, index) => ({ id: String(index + 1), prompt: question.sentence, answer: question.answer, explanation: question.explanation ?? '', page: question.sourcePage ?? from, ...(question.choices ? { options: question.choices } : {}) }));
       const latestScopes = await getScopes(courseId, sectionId);
       setScopeListData(latestScopes);

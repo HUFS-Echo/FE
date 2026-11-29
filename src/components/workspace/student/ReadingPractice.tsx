@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { completePracticeSet, getPracticeSet, submitPracticeSet } from '../../../api/practiceSets';
+import { buildPracticeSummary, getPracticeSet, submitPracticeSet } from '../../../api/practiceSets';
 import type { PracticeSummary as ApiPracticeSummary, Question, SubmitResponse } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import type { SubjectId, SummaryData } from './PracticeSummary';
 
-type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number };
+type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string };
 type GrammarQuestion = Question & { label: string; instruction: string; prompt: string; type: 'form' | 'fill' | 'correct' | 'choice' | 'rewrite' };
 const DEFAULT_SET_ID = 1;
 const GRAMMAR_TYPES: GrammarQuestion['type'][] = ['form', 'fill', 'correct', 'rewrite', 'choice'];
@@ -24,7 +24,7 @@ function fillGrammarSentence(prompt: string, answer: string, completeAnswer: str
   return answer.trim() || completeAnswer;
 }
 function toSummary(subject: SubjectId, title: string, message: string, weekLabel: string, questions: GrammarQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary): SummaryData {
-  const corrections = b6.results.filter((result) => !result.correct).map((result) => {
+  const corrections = b6.results.filter((result) => !result.correct && !result.unassessed).map((result) => {
     const question = questions.find((item) => item.questionId === result.questionId);
     const prompt = question?.prompt ?? question?.sentence ?? '';
     const completeAnswer = question?.answer ?? result.answer;
@@ -34,10 +34,10 @@ function toSummary(subject: SubjectId, title: string, message: string, weekLabel
 }
 
 export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID }: Props) {
-  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId), [setId]);
+  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'grammar'), [setId]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
-  const [showReview, setShowReview] = useState(false);
+  const [submitted, setSubmitted] = useState<SubmitResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<Error | null>(null);
   const startedAt = useRef(Date.now());
@@ -46,7 +46,10 @@ export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   if (loading) return <ApiLoadingState label="문법 연습을 불러오는 중…" />;
   if (error) return <ApiErrorState error={error} onRetry={() => window.dispatchEvent(new Event('hufs-demo-change'))} />;
   if (!questions.length) return <ApiEmptyState message="아직 연습 문항이 없어요." />;
-  const weekLabel = `${set?.week ?? 3}주차`;
+  const weekLabel = set?.week != null ? `${set.week}주차` : '자유 연습';
+  const review = submitted ?? set?.submitted ?? null;
+  /** 서버 채점 결과가 있으면 그 정답·해설을, 목 데이터에서는 기존 해설을 보여 줍니다. */
+  const reviewOf = (question: GrammarQuestion, questionIndex: number) => { const result = review?.results.find((item) => item.questionId === question.questionId); return { answer: result?.answer || question.answer, explanation: set?.attemptId ? result?.explanation ?? '' : (REVIEW_EXPLANATIONS[questionIndex] ?? question.explanation) }; };
   const total = questions.length;
   const current = questions[Math.min(index, total - 1)];
   const answer = answers[index] ?? '';
@@ -56,28 +59,29 @@ export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   function continuePractice() {
     if (!answer.trim()) { onToast(current.choices?.length ? '보기 중 하나를 선택해 주세요.' : '답을 입력해 주세요.'); return; }
     setActionError(null);
-    if (isLast) setShowReview(true); else goToQuestion(index + 1);
+    if (isLast) void submitPractice(); else goToQuestion(index + 1);
   }
-  async function completePractice() {
-    if (busy) return;
+  /** 마지막 문항에서 모든 답안을 제출·채점합니다. 정답과 해설은 이 응답으로만 받을 수 있어요. */
+  async function submitPractice() {
+    if (busy || !set) return;
     setBusy(true); setActionError(null);
     const elapsedSeconds = Math.max(1, Math.round((Date.now() - startedAt.current) / 1000));
     try {
-      const b6 = await submitPracticeSet(setId, questions.map((question, questionIndex) => ({ questionId: question.questionId, ...(question.choices?.length ? { choice: answers[questionIndex] ?? '' } : { text: answers[questionIndex] ?? '' }) })), elapsedSeconds);
-      const correctCount = b6.summary.correctCount;
-      const { summary: b7 } = await completePracticeSet(setId, elapsedSeconds, correctCount, b6.summary.total);
-      onComplete(toSummary('grammar', 'Muito bem!', `문법 ${questions.length}문제를 모두 풀었어요. 오늘의 결과를 확인해 보세요.`, weekLabel, questions, b6, b7));
+      setSubmitted(await submitPracticeSet(set, questions.map((question, questionIndex) => ({ questionId: question.questionId, ...(question.choices?.length ? { choice: answers[questionIndex] ?? '' } : { text: answers[questionIndex] ?? '' }) })), elapsedSeconds));
     } catch (reason) { setActionError(reason instanceof Error ? reason : new Error('연습 결과를 저장하지 못했어요.')); }
     finally { setBusy(false); }
   }
+  function finishPractice() {
+    if (!review) return;
+    onComplete(toSummary('grammar', 'Muito bem!', `문법 ${questions.length}문제를 모두 풀었어요. 오늘의 결과를 확인해 보세요.`, weekLabel, questions, review, buildPracticeSummary('grammar', review, set?.week ?? null)));
+  }
   const answerFieldLabel = current.type === 'rewrite' ? '문장을 다시 써 보세요' : '답을 입력하세요';
   const inputPlaceholder = current.type === 'form' ? 'ser의 현재형을 입력하세요' : current.type === 'correct' ? '고친 동사를 입력하세요' : current.type === 'rewrite' ? 'A cozinha está ...' : '부정관사를 입력하세요';
-  if (showReview) return (
+  if (review) return (
     <section className="grammar-review" aria-labelledby="grammar-review-title">
       <div className="grammar-review__eyebrow">{weekLabel} <i aria-hidden="true">/</i> 문법</div><h1 id="grammar-review-title">정답과 예시 답안</h1><p className="grammar-review__intro">내 답변과 비교해 보세요.</p>
-      <ol className="grammar-review__list">{questions.map((question, questionIndex) => <li className="grammar-review__card" key={question.questionId}><span className="grammar-review__label">{String(questionIndex + 1).padStart(2, '0')} {question.label}</span><div className="grammar-review__answer"><strong>{question.answer}</strong><p>{REVIEW_EXPLANATIONS[questionIndex] ?? question.explanation}</p></div></li>)}</ol>
-      {actionError && <ApiErrorState error={actionError} onRetry={() => void completePractice()} />}
-      <button type="button" className="grammar-review__exit" onClick={() => void completePractice()} disabled={busy}>종료하기 <ArrowIcon /></button>{busy && <ApiLoadingState label="결과를 저장하는 중…" />}
+      <ol className="grammar-review__list">{questions.map((question, questionIndex) => <li className="grammar-review__card" key={question.questionId}><span className="grammar-review__label">{String(questionIndex + 1).padStart(2, '0')} {question.label}</span><div className="grammar-review__answer"><strong>{reviewOf(question, questionIndex).answer}</strong><p>{reviewOf(question, questionIndex).explanation}</p></div></li>)}</ol>
+      <button type="button" className="grammar-review__exit" onClick={finishPractice}>종료하기 <ArrowIcon /></button>
     </section>
   );
   return (

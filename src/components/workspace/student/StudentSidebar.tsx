@@ -12,7 +12,7 @@ const NAV: { key: StudentNavKey; label: string; icon: 'home' | 'practice' | 'his
 
 export function StudentSidebar({ subject, active, onNavigate, onSubjectChange }: Props) {
   const corrections = useApi(() => getCorrections(), []);
-  const count = corrections.data?.items.length ?? 0;
+  const count = corrections.data?.newCount ?? corrections.data?.items.length ?? 0;
   useEffect(() => {
     const refreshCorrections = () => corrections.retry();
     window.addEventListener('hufs-demo-change', refreshCorrections);

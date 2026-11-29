@@ -1,4 +1,5 @@
-import { mockRequest } from './client';
+import { USE_MOCK, fetchRequest, mockRequest } from './client';
+import { resolveSectionId } from './profCourses';
 import type { ApiQuery, Dashboard } from './types';
 import { createRelativeMockTimestamp } from './mockDate';
 /** B12 GET /prof/dashboard?courseId=&sectionId=&week= — Bearer(교수만) */
@@ -26,7 +27,7 @@ const studentsByCourse = {
   ],
 } as const;
 const activitySchedule: Array<[number, string]> = [[0, '10:42'], [0, '09:18'], [1, '16:05'], [1, '14:32'], [5, '10:00']];
-export function getDashboard(filters: ApiQuery = {}) {
+function mockDashboard(filters: ApiQuery = {}) {
   const courseId = Number(filters.courseId ?? 1) as 1 | 2 | 3;
   const sectionId = Number(filters.sectionId ?? 1);
   const students = sectionId === 1 ? studentsByCourse[courseId] ?? studentsByCourse[1] : [];
@@ -37,4 +38,10 @@ export function getDashboard(filters: ApiQuery = {}) {
     kpi: { activeStudents: 41, avgProgress: 64, avgErrorRate: 22, openReports: 2 },
     students: students.map(([maskedName, maskedStudentNo, progress, practiceCount, errorRate, mainError], index) => ({ studentId: 101 + index, maskedName, maskedStudentNo, progress, practiceCount, errorRate, mainError, lastActiveAt: createRelativeMockTimestamp(...activitySchedule[index]) })),
   }));
+}
+/** B12 GET /prof/dashboard — avgProgress, avgErrorRate, errorRate, mainError, lastActiveAt은 null일 수 있어요. */
+export async function getDashboard(filters: ApiQuery = {}): Promise<Dashboard> {
+  if (USE_MOCK) return mockDashboard(filters);
+  const sectionId = await resolveSectionId(filters.courseId ?? 1, filters.sectionId ?? 1);
+  return fetchRequest<Dashboard>({ method: 'GET', path: '/prof/dashboard', query: { courseId: filters.courseId, sectionId, week: filters.week } });
 }

@@ -2,7 +2,7 @@ import type { SubjectId } from '../../../config/learning';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import { getCourseIdFromLegacySubject, getCourseWeeks } from '../../../api/studentCourses';
 
-type Props = { subject: SubjectId; onOpen: (subject: SubjectId) => void };
+type Props = { subject: SubjectId; onOpen: (subject: SubjectId, lessonId?: string) => void };
 
 const subjectLabels: Record<SubjectId, string> = {
   grammar: '포르투갈어 문법',
@@ -31,9 +31,10 @@ export function WeekList({ subject, onOpen }: Props) {
   const data = weeksApi.data;
   const items = data?.weeks.map((week) => ({
     no: week.week,
+    lessonId: week.lessonId ?? undefined,
     dates: `${displayWeekDate(week.startDate)} – ${displayWeekDate(week.endDate)}`,
     range: week.title,
-    pdf: `PDF ${displayPages(week.pdfPages)}쪽`,
+    pdf: week.pdfPages ? `PDF ${displayPages(week.pdfPages)}쪽` : '',
     status: week.status,
     participation: week.participation,
     accuracy: week.accuracy,
@@ -47,8 +48,8 @@ export function WeekList({ subject, onOpen }: Props) {
       const locked = week.status === 'SCHEDULED' || week.status === 'DRAFT' || week.status === 'LOCKED';
       return <article className={`week-card ${locked ? 'is-locked' : ''}`} key={week.no}>
         <div className="week-card__top"><span className="week-card__no">{String(week.no).padStart(2, '0')}</span><span className={`week-card__status ${done ? 'is-done' : ''}`}>{done ? '완료' : '미공개'}</span></div>
-        <h3>{week.range}</h3><p>{week.dates} · {week.pdf}</p>
-        {done ? <><div className="week-card__stats"><span>참여 {week.participation ?? 0}%</span><span>정확도 {week.accuracy ?? 0}%</span></div><button type="button" className="week-card__btn" onClick={() => onOpen(subject)}>복습하기</button></> : week.status === 'IN_PROGRESS' ? <button type="button" className="week-card__btn" onClick={() => onOpen(subject)}>학습하기</button> : <div className="week-card__locked"><LockIcon /><span>{week.openAt ?? '아직 공개되지 않았어요.'}</span></div>}
+        <h3>{week.range || '범위 준비 중'}</h3><p>{week.dates}{week.pdf ? ` · ${week.pdf}` : ''}</p>
+        {done ? <><div className="week-card__stats"><span>참여 {week.participation ?? 0}%</span><span>정확도 {week.accuracy ?? 0}%</span></div><button type="button" className="week-card__btn" onClick={() => onOpen(subject, week.lessonId)}>복습하기</button></> : week.status === 'IN_PROGRESS' ? <button type="button" className="week-card__btn" onClick={() => onOpen(subject, week.lessonId)}>학습하기</button> : <div className="week-card__locked"><LockIcon /><span>{week.openAt ?? '아직 공개되지 않았어요.'}</span></div>}
       </article>;
     })}</div>}
     {data && <p className="weeks__note">{subjectLabels[subject]} · {items.find((week) => week.status === 'IN_PROGRESS')?.range ?? '이번 주'} 범위는 이번 주 일요일까지 열려 있어요.</p>}

@@ -1,7 +1,8 @@
 import { CORRECTION_HISTORY } from '../config/learning';
 import { getDemoState, updateDemoState } from '../lib/demoStore';
-import { fail, mockRequest } from './client';
-import type { CorrectionList, FeedbackReportType } from './types';
+import { ApiError, fail, fetchRequest, request } from './client';
+import { readSession } from '../lib/session';
+import type { Correction, CorrectionList, FeedbackReportType } from './types';
 import { createRelativeMockTimestamp } from './mockDate';
 
 /** B8 GET /student/corrections?week=&courseId=&cursor=&size=20 — Bearer(학생만) */
@@ -15,8 +16,39 @@ const reportTypeLabels: Record<FeedbackReportType, string> = {
 };
 const courseIdBySubject = { grammar: 1, writing: 2, speaking: 3 } as const;
 
+/**
+ * 서버의 reviewStatus(AI_ERROR / CUSTOM / null)는 교수가 신고를 처리한 뒤에만 값이 생겨서,
+ * 처리 전 신고는 구분할 수 없어요. 이 브라우저에서 신고한 교정 id는 따로 기억해 둡니다.
+ */
+const REPORTED_KEY = 'hufs-echo.reported-corrections.v1';
+function readReportedIds(): number[] {
+  try { return (JSON.parse(localStorage.getItem(REPORTED_KEY) ?? '{}') as Record<string, number[]>)[readSession()?.email ?? ''] ?? []; } catch { return []; }
+}
+function rememberReported(correctionId: number) {
+  try {
+    const all = JSON.parse(localStorage.getItem(REPORTED_KEY) ?? '{}') as Record<string, number[]>;
+    const email = readSession()?.email ?? '';
+    all[email] = [...new Set([...(all[email] ?? []), correctionId])];
+    localStorage.setItem(REPORTED_KEY, JSON.stringify(all));
+  } catch { /* 저장소를 쓸 수 없는 환경 */ }
+}
+const isReported = (item: Correction, reportedIds: number[]) => !!item.reviewStatus || reportedIds.includes(item.correctionId);
+const MAX_CORRECTION_PAGES = 20;
+async function fetchAllCorrections(filters: { week?: number; courseId?: number; cursor?: string; size?: number }): Promise<CorrectionList> {
+  let cursor = filters.cursor;
+  let result: CorrectionList | null = null;
+  for (let page = 0; page < MAX_CORRECTION_PAGES; page += 1) {
+    const data: CorrectionList = await fetchRequest<CorrectionList>({ method: 'GET', path: '/student/corrections', query: { courseId: filters.courseId, week: filters.week, cursor, size: filters.size ?? 20 } });
+    result = result ? { ...data, items: [...result.items, ...data.items] } : data;
+    if (!data.nextCursor) break;
+    cursor = data.nextCursor;
+  }
+  const data = result as CorrectionList;
+  const reportedIds = readReportedIds();
+  return { ...data, weeks: data.weeks ?? [], items: data.items.map((item: Correction) => ({ ...item, reported: isReported(item, reportedIds) })) };
+}
 export function getCorrections(filters: { week?: number; courseId?: number; cursor?: string; size?: number } = {}) {
-  return mockRequest<CorrectionList>('B8', () => {
+  return request<CorrectionList>('B8', () => {
     const feedback = getDemoState().feedback;
     const items = CORRECTION_HISTORY.map((item, index) => {
       const correctionId = index + 1;
@@ -36,12 +68,12 @@ export function getCorrections(filters: { week?: number; courseId?: number; curs
       };
     }).filter((item) => !filters.week || item.week === filters.week);
     return { weeks: correctionWeeks, items, nextCursor: null };
-  });
+  }, () => fetchAllCorrections(filters));
 }
 
 /** B11 POST /corrections/{correctionId}/reports — Bearer(학생만) */
 export function reportCorrection(correctionId: number, input: { type: FeedbackReportType; comment: string }) {
-  return mockRequest<{ reportId: number; status: 'OPEN' }>('B11', () => {
+  return request<{ reportId: number; status: 'OPEN' }>('B11', () => {
     const correction = CORRECTION_HISTORY[correctionId - 1];
     if (!correction) fail(404, 'CORRECTION_NOT_FOUND', '신고할 교정을 찾을 수 없어요.');
     const currentState = getDemoState();
@@ -72,5 +104,14 @@ export function reportCorrection(correctionId: number, input: { type: FeedbackRe
       }, ...state.feedback],
     }));
     return { reportId, status: 'OPEN' as const };
+  }, async () => {
+    try {
+      const data = await fetchRequest<{ reportId: number; status?: string }>({ method: 'POST', path: `/corrections/${correctionId}/reports`, body: { type: input.type, comment: input.comment } });
+      rememberReported(correctionId);
+      return { reportId: data.reportId, status: 'OPEN' as const };
+    } catch (error) {
+      if (error instanceof ApiError && error.errorCode === 'ALREADY_REPORTED') rememberReported(correctionId);
+      throw error;
+    }
   }, '신고가 접수됐어요.');
 }

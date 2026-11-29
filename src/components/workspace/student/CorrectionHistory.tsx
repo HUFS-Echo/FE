@@ -141,7 +141,7 @@ export function CorrectionHistory({ onCustomPractice, subject, onToast }: Props)
     </div></div>
     <div className="history__grid"><div className="history__list">
       {weeksApi.loading || corrections.loading ? <ApiLoadingState label="교정 기록을 불러오는 중…" /> : weeksApi.error ? <ApiErrorState error={weeksApi.error} onRetry={weeksApi.retry} /> : corrections.error ? <ApiErrorState error={corrections.error} onRetry={() => { corrections.retry(); window.dispatchEvent(new Event('hufs-demo-change')); }} /> : items.length === 0 ? <p className="history__empty">{filter === 0 ? '교정 기록이 아직 없어요.' : `${selectedLabel} 교정 기록은 아직 없어요.`}</p> : items.map((item) => <article className="history-item" key={item.correctionId}>
-        <div className="history-item__meta"><span>{formatCorrectionDate(item.createdAt)}</span><span>{item.week}주차</span></div>
+        <div className="history-item__meta"><span>{formatCorrectionDate(item.createdAt)}</span><span>{item.week != null ? `${item.week}주차` : '자유 연습'}</span></div>
         <p className="history-item__line"><span className="strike">{item.original}</span><ArrowIcon /><b>{item.corrected}</b></p>
         <div className="history-item__note-row"><p className="history-item__note">{item.explanation}</p>{item.reported ? <span className="history-item__report-state">신고함 · 교수님 확인 중</span> : <button type="button" className="history-item__report-button" onClick={() => openReport(item)}>피드백이 이상해요</button>}</div>
       </article>)}
