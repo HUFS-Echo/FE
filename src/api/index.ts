@@ -12,6 +12,4 @@ export * from './scopes';
 export * from './dashboard';
 export * from './feedbackReports';
 export * from './reports';
-export * from './speakingSessions';
-export * from './writingTasks';
 export * from './useApi';

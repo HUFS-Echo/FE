@@ -43,7 +43,7 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   const [view, setView] = useState<View>(() => viewFromPath(path));
   const [subject, setSubject] = useState<SubjectId>(() => subjectFromPath(path) ?? 'grammar');
   const [summary, setSummary] = useState<SummaryData | null>(() => { try { return JSON.parse(sessionStorage.getItem('hufs-echo.practice-summary.v1') || 'null') as SummaryData | null; } catch { return null; } });
-  const [practiceSetId, setPracticeSetId] = useState<number | undefined>();
+  const [practiceSetId, setPracticeSetId] = useState<number | string | undefined>();
   const mainRef = useRef<HTMLElement>(null);
   const customPracticeId = Number(path.split('/')[4]) || undefined;
   useEffect(() => { const refresh = () => coursesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [coursesApi.retry]);
@@ -68,8 +68,8 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   }, [path, summary, onNavigate, customPracticeId, subject, coursesApi.data]);
   useEffect(() => { mainRef.current?.scrollTo({ top: 0, behavior: 'auto' }); }, [view]);
   const active: StudentNavKey = view === 'home' ? 'home' : view === 'history' || view === 'me' ? view : 'practice';
-  function navigate(nextView: View, nextSubject = subject, setId?: number) { if (nextSubject !== subject) setSubject(nextSubject); setPracticeSetId(setId); setView(nextView); onNavigate(pathForView(nextView, nextSubject)); }
-  function openPractice(requestedId: SubjectId | 'reading', setId?: number) {
+  function navigate(nextView: View, nextSubject = subject, setId?: number | string) { if (nextSubject !== subject) setSubject(nextSubject); setPracticeSetId(setId); setView(nextView); onNavigate(pathForView(nextView, nextSubject)); }
+  function openPractice(requestedId: SubjectId | 'reading', setId?: number | string) {
     const id: SubjectId = requestedId === 'reading' ? 'grammar' : requestedId;
     const course = coursesApi.data?.courses.find((item) => item.type === typeForSubject[id]);
     if (course && !course.enrolled) { onToast('연결되지 않은 과목이에요. 마이페이지에서 다시 연결해 주세요.'); navigate('home', subject); return; }

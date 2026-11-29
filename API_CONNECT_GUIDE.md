@@ -1,6 +1,13 @@
 # HUFS Echo API 연결 가이드
 
-> 현재 저장소 구현은 화면·데모 보존을 위한 **mock 전용**입니다. 실제 API 요청과 라이브 배포는 수행하지 않았습니다. 현재 API 계약 원문은 저장소 루트의 [`API_SPEC.md`](./API_SPEC.md)입니다. 구현과 계약 사이의 보충 결정 사항은 `SPEC_GAPS.md`를 참고합니다.
+> **2026-11-29 갱신**: `VITE_USE_MOCK=false` + `VITE_API_BASE_URL=https://101-79-26-202.sslip.io`이면 아래 API가 실제 백엔드(Swagger: `/swagger-ui/index.html`)를 호출합니다. 값을 비우면 기존 mock으로 동작합니다. 기준 명세는 백엔드 팀의 노션 API 명세와 "FE 반영 필요 사항(2026.11.29)"입니다.
+>
+> | 상태 | API |
+> |---|---|
+> | 실제 연동 | A1–A18(인증·내 정보·설정·동의·내보내기·과목·자료), A19–A24(범위·AI 문제 생성), B1·B2, 연습 풀이(`/api/attempts`·`/api/audio`), B8·B11, B12–B15, B16·B17(`/prof/reports/weekly`, `/prof/insights`) |
+> | 아직 mock | B9·B10(맞춤 연습, 백엔드 추가 예정) |
+>
+> 401이면 `POST /auth/refresh`(HttpOnly 쿠키, `credentials: 'include'`)로 재발급 후 원 요청을 한 번 재시도하고, 재발급도 실패하면 로그인 화면으로 이동합니다. 아래 표의 B16/B17은 서버 변경 전(courseId/sectionId/week 쿼리) 기준이며, 현재는 `src/api/reports.ts`에서 주차로 scopeId를 찾아 호출합니다.
 
 ## 환경 설정과 안전 경계
 
@@ -44,11 +51,10 @@ setMockOptions({ delay: false, forceError: false });
 | 학생 교정 기록 카드의 `피드백이 이상해요` 신고 → 교수 AI 오류 신고 목록에 표시 | `reportCorrection` → `getFeedbackReports` | B11 `POST /corrections/{correctionId}/reports` → B13 `GET /prof/feedback-reports` |
 | 학생 사이드바 과목 선택, 학생 마이페이지 수강 과목 | `getStudentCourses` | A12 `GET /student/courses` |
 | 학생 과목 나가기 | `leaveCourse` | A13 `DELETE /student/courses/{courseId}` |
-| 문법·읽기와 쓰기·회화 연습 문제 | `getPracticeSet` | B3 `GET /practice-sets/{setId}` |
-| 문법 문항 답안·채점 | `answerPracticeQuestion` | B4 `POST /practice-sets/{setId}/questions/{questionId}/answers` |
-| 회화 녹음/전사 답안 | `submitTranscription` | B5 `POST /practice-sets/{setId}/questions/{questionId}/transcriptions` |
-| 풀이 제출·정답/예시 답안 | `submitPracticeSet` | B6 `POST /practice-sets/{setId}/submit` |
-| 학습 완료 통계 | `completePracticeSet` | B7 `POST /practice-sets/{setId}/complete` |
+| 문법·읽기와 쓰기·회화 연습 문제 | `getPracticeSet(lessonId, subject)` | `POST /api/attempts { lessonId }` (lessonId는 B1 `practice.lessonId` 또는 B2 주차의 `lessonId`, 없으면 자유 연습 `{ mode }`) |
+| 풀이 제출·정답/해설 | `submitPracticeSet(set, answers)` | `POST /api/attempts/{attemptId}/submit` (multipart, 필드 이름 = 문항 id: text=입력 글, choice=선택지 id, audio=녹음 파일 3MB 이하) |
+| 학습 완료 요약 | `buildPracticeSummary` | 별도 API 없음. 제출 응답으로 화면에서 계산 |
+| 회화 질문 음원 | `fetchQuestionAudio` | `GET /api/audio/lessons/{lessonId}/{itemId}` (Bearer가 필요해 fetch → Blob URL로 재생, 실패하면 브라우저 음성) |
 | 맞춤 연습 생성·복원 | `createCustomPractice`, `getCustomPractice` | B9 `POST /student/custom-practice`; `getCustomPractice`은 API_SPEC GET endpoint가 아닌 브라우저 mock 복원 helper |
 | 맞춤 문항 답안·채점 | `submitCustomAnswer` | B10 `POST /student/custom-practice/{practiceId}/questions/{questionId}/answers` |
 | 교수 상단 과목 필터·교수 마이페이지 담당 과목 | `getProfessorCourses` | A14 `GET /prof/courses` |
@@ -62,9 +68,9 @@ setMockOptions({ delay: false, forceError: false });
 | 학생 마이페이지 프로필 수정·동의·설정·내보내기 | `getMe`, `updateMe`, `agreeLearningConsent`, `revokeLearningConsent`, `getUserSettings`, `updateUserSettings`, `exportLearningData` | A5 `GET /users/me`; A6 `PATCH /users/me`; A7 `POST /users/me/consent`; A8 `DELETE /users/me/consent`; A9 `GET /users/me/settings`; A10 `PATCH /users/me/settings`; A11 `GET /users/me/export?format=json|csv` |
 | 교수 마이페이지 프로필·자료 | `getMe`, `updateMe`, `getProfessorCourses`, `getMaterials`, `uploadMaterial`, `deleteMaterial` | A5 `GET /users/me`; A6 `PATCH /users/me`; A14 `GET /prof/courses`; A16 `POST /prof/materials`; A17 `GET /prof/materials`; A18 `DELETE /prof/materials/{materialId}` |
 
-문법 연습도 문항별 채점 없이 마지막 B6 제출로 한 번에 채점함. B4(문제 채점·한 문항)는 현재 화면에서 사용하지 않음.
+연습은 마지막 문항에서 한 번에 제출·채점합니다. 정답과 해설은 제출 응답으로만 받을 수 있어, 마지막 문항의 "제출하고 해설 보기"에서 제출한 뒤 해설 화면을 보여 줍니다. 이미 제출한 주차를 다시 열면 `POST /api/attempts` 응답의 `result`로 바로 해설 화면이 열립니다.
 
-현재 화면에서 사용하지 않는 mock endpoint 함수: C1–C4 `speaking-sessions`; C5–C9 `writing-tasks`. A3 refresh token 함수도 정의돼 있으나 로그인 갱신 UI/자동 호출은 연결하지 않았습니다.
+A3 refresh는 `client.ts`가 401을 받을 때 자동 호출합니다. 백엔드에 없는 `/practice-sets`, `/speaking-sessions`, `/writing-tasks` 함수는 삭제했습니다.
 
 ## 목 전용 동작 및 프론트 제안 필드
 
@@ -76,7 +82,7 @@ setMockOptions({ delay: false, forceError: false });
 
 ## 명칭·경로 호환
 
-화면 과목 ID는 `grammar / writing / speaking`이며, 과거 `reading` 과목 ID는 읽을 때 `grammar`로 변환됩니다. `/student/course/reading`, `/student/practice/reading` 구주소도 문법 경로로 호환됩니다. 역할·범위 상태·문항 필드는 API 타입의 `STUDENT/PROFESSOR`, `DONE/IN_PROGRESS/SCHEDULED/DRAFT/LOCKED`, `format/choices/sourcePage` 등으로 정규화하고, 기존 브라우저 저장 값은 읽을 때 변환합니다. 학생 경로에는 교수용 `courseId/sectionId/week` query를 붙이지 않으며, 교수 `/prof` 경로에서만 사용합니다. B1의 현재 주 targetId는 과목별 B3 세트 구분과 일치하는 ID를 학생 홈 CTA에서 연습 컴포넌트에 전달합니다.
+화면 과목 ID는 `grammar / writing / speaking`이며, 과거 `reading` 과목 ID는 읽을 때 `grammar`로 변환됩니다. `/student/course/reading`, `/student/practice/reading` 구주소도 문법 경로로 호환됩니다. 역할·범위 상태·문항 필드는 API 타입의 `STUDENT/PROFESSOR`, `DONE/IN_PROGRESS/SCHEDULED/DRAFT/LOCKED`, `format/choices/sourcePage` 등으로 정규화하고, 기존 브라우저 저장 값은 읽을 때 변환합니다. 학생 경로에는 교수용 `courseId/sectionId/week` query를 붙이지 않으며, 교수 `/prof` 경로에서만 사용합니다. 학생 홈 CTA와 주차 목록 버튼은 서버의 `lessonId`(문자열)를 연습 컴포넌트에 전달합니다. 목 모드에서는 숫자 setId를 씁니다.
 
 ## 검증
 
@@ -85,3 +91,14 @@ setMockOptions({ delay: false, forceError: false });
 
 - 교정 기록 주차 탭은 B2 주차 목록 기준, 기록 유무는 B8로 판단
 - 실제 API에서는 서버가 실제 날짜로 판단함.
+
+## 백엔드 구현 확인 사항 (2026-11-29, BE `develop` 기준)
+
+- **분반 id는 과목마다 달라요.** 시드 기준 문법 01분반 = 1, 읽기와 쓰기 01분반 = 2, 회화 01분반 = 3입니다. 화면의 "01분반"은 `resolveSectionId`(`src/api/profCourses.ts`)가 `GET /prof/courses`로 실제 sectionId로 바꿉니다.
+- **서버는 주차마다 내용 없는 DRAFT 범위를 미리 만들어 둡니다**(`title`, `pdfPages`가 null). `getScopes`는 이를 목록에서 빼고, `createScope`는 이 자리를 `PUT`으로 채웁니다(`POST`는 409 `SCOPE_WEEK_EXISTS`).
+- **AI 문제 생성**은 PDF 전체가 아니라 주차용 PDF(80쪽 이하)를 받습니다. 그래서 교재에서 선택한 쪽 범위만 `pdf-lib`로 잘라 보냅니다. `label`은 영역 이름이 아니라 주차 이름(80자 이하)이고, 범위는 DRAFT 상태여야 합니다. 응답 `status`가 `insufficient_source`이면 저장되지 않아 오류로 안내합니다.
+- **다음 수업 설명(`POST /prof/insights`)**은 교수가 교재 근거를 승인(`PUT /prof/scopes/{scopeId}/report/items/{itemId}/evidence/{evidenceId}`)한 문항에서만 만들어집니다. 승인 전에는 422라서 안내 문구만 보여 줍니다. 승인 화면은 디자인에 없어 아직 만들지 않았습니다.
+- **교정 기록 `reviewStatus`**는 교수가 신고를 처리한 뒤에만 `AI_ERROR` / `CUSTOM`으로 채워집니다. 처리 전 신고는 구분할 수 없어, 신고한 교정 id를 이 브라우저(localStorage)에 기억해 "신고함"으로 표시합니다.
+- **자유 연습 신고**는 `courseId` 없이 시작하면 `REPORT_NO_COURSE`(400)입니다. 자유 연습 시작 시 `courseId`를 함께 보냅니다.
+- **refresh 쿠키가 `SameSite=Lax`**입니다(백엔드 `AuthController`의 주석에도 배포 시 `None` + `Secure`로 바꿀 것이라고 적혀 있어요). 프론트와 백엔드 도메인이 다르면 쿠키가 전송되지 않아 access 토큰(1시간)이 만료될 때 로그인 유지가 안 됩니다. 배포 전에 백엔드에서 바꿔야 합니다.
+- **CORS 허용 주소**는 서버 환경 변수 `CORS_ALLOWED_ORIGINS`(기본 `http://localhost:3000,http://localhost:5173`)입니다. 배포 주소를 추가해야 합니다.

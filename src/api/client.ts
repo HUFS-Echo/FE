@@ -1,7 +1,7 @@
-import { clearSession, readAccessToken } from '../lib/session';
+import { clearSession, readAccessToken, saveAccessToken } from '../lib/session';
 import type { ApiEnvelope } from './types';
 
-/** Actual API calls stay disabled by default; never disable for this demo-only task. */
+/** `VITE_USE_MOCK=false`이면 실제 백엔드를 호출합니다. 그 외에는 기존 목 데이터로 동작합니다. */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 export const MOCK_DELAY_ENABLED = false;
@@ -21,7 +21,7 @@ export function setMockOptions(options: { delay?: number | boolean; forceError?:
   if (options.forceError !== undefined) mockForceError = options.forceError;
 }
 
-/** Header factory used by the future fetch transport and easy to test independently. */
+/** Authorization 헤더를 만듭니다. */
 export function getAuthHeaders(accessToken = readAccessToken()): Record<string, string> {
   return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
 }
@@ -41,7 +41,7 @@ function unwrap<T>(envelope: ApiEnvelope<T>): T {
   return envelope.data as T;
 }
 
-/** All current endpoint functions call this mock transport; it issues no fetch/XHR. */
+/** 목 전송: 네트워크 요청 없이 factory 결과를 envelope로 감싸 반환합니다. */
 export async function mockRequest<T>(operation: string, factory: () => T | Promise<T>, message = '요청이 완료됐어요.'): Promise<T> {
   if (mockDelayMs > 0) await new Promise((resolve) => window.setTimeout(resolve, mockDelayMs));
   if (mockForceError) return unwrap<T>({ success: false, code: 500, error_code: 'MOCK_FORCED_ERROR', message: '목 API 강제 오류입니다.', data: null as T });
@@ -54,40 +54,106 @@ export async function mockRequest<T>(operation: string, factory: () => T | Promi
   }
 }
 
+/** 목 모드면 mock, 아니면 실제 서버 호출을 실행합니다. */
+export function request<T>(operation: string, mock: () => T | Promise<T>, live: () => Promise<T>, message?: string): Promise<T> {
+  return USE_MOCK ? mockRequest<T>(operation, mock, message) : live();
+}
+
+export type FetchQuery = Record<string, string | number | boolean | null | undefined>;
 export type FetchRequest = {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
+  query?: FetchQuery;
   body?: unknown;
   accessToken?: string;
 };
 
-/** Future live transport seam. API modules must provide their own method/path and remain mock-only here. */
-export async function fetchRequest<T>(request: FetchRequest): Promise<T> {
-  if (USE_MOCK) throw new ApiError(0, 'MOCK_TRANSPORT_ONLY', '현재 endpoint는 목 API 전용입니다.');
-  if (!API_BASE_URL) throw new ApiError(0, 'API_BASE_URL_MISSING', 'VITE_API_BASE_URL을 설정해 주세요.');
+const AUTH_PATHS = ['/auth/login', '/auth/signup', '/auth/refresh'];
+
+function buildUrl(path: string, query?: FetchQuery) {
+  const params = new URLSearchParams();
+  Object.entries(query ?? {}).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') params.set(key, String(value)); });
+  const qs = params.toString();
+  return `${API_BASE_URL.replace(/\/$/, '')}${path}${qs ? `?${qs}` : ''}`;
+}
+
+let refreshing: Promise<string | null> | null = null;
+/** refresh token(HttpOnly 쿠키)으로 access token을 재발급합니다. 동시 호출은 한 번만 보냅니다. */
+function refreshAccessToken(): Promise<string | null> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const response = await fetch(buildUrl('/auth/refresh'), { method: 'POST', credentials: 'include' });
+        if (!response.ok) return null;
+        const envelope = await response.json() as ApiEnvelope<{ accessToken: string }>;
+        const token = envelope.success ? envelope.data?.accessToken : undefined;
+        if (!token) return null;
+        saveAccessToken(token);
+        return token;
+      } catch { return null; }
+    })().finally(() => { refreshing = null; });
+  }
+  return refreshing;
+}
+
+async function send(request: FetchRequest, accessToken: string | undefined): Promise<Response> {
   const isFormData = typeof FormData !== 'undefined' && request.body instanceof FormData;
-  const headers: Record<string, string> = { ...getAuthHeaders(request.accessToken) };
+  const headers: Record<string, string> = { ...getAuthHeaders(accessToken) };
   if (request.body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
-  let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL.replace(/\/$/, '')}${request.path}`, {
+    return await fetch(buildUrl(request.path, request.query), {
       method: request.method,
       headers,
+      credentials: 'include',
       ...(request.body === undefined ? {} : { body: isFormData ? request.body as FormData : JSON.stringify(request.body) }),
     });
   } catch (error) {
     throw new ApiError(0, 'NETWORK_ERROR', error instanceof Error ? error.message : '서버에 연결할 수 없어요.');
   }
-  let envelope: ApiEnvelope<T> | null = null;
-  try { envelope = await response.json() as ApiEnvelope<T>; } catch { /* malformed or empty body handled below */ }
-  if (response.status === 401) {
-    goToLogin();
-    throw new ApiError(401, envelope?.error_code ?? 'UNAUTHORIZED', envelope?.message ?? '로그인이 만료됐어요. 다시 로그인해 주세요.');
+}
+
+/** 401이면 refresh 후 한 번 재시도하고, 재발급도 실패하면 로그인 화면으로 보냅니다. */
+async function sendWithRefresh(request: FetchRequest): Promise<Response> {
+  if (!API_BASE_URL) throw new ApiError(0, 'API_BASE_URL_MISSING', 'VITE_API_BASE_URL을 설정해 주세요.');
+  let response = await send(request, request.accessToken);
+  if (response.status === 401 && !AUTH_PATHS.includes(request.path)) {
+    const token = await refreshAccessToken();
+    if (token) response = await send(request, token);
+    if (response.status === 401) {
+      goToLogin();
+      throw new ApiError(401, 'UNAUTHORIZED', '로그인이 만료됐어요. 다시 로그인해 주세요.');
+    }
   }
+  return response;
+}
+
+async function readEnvelope<T>(response: Response): Promise<T> {
+  let envelope: ApiEnvelope<T> | null = null;
+  try { envelope = await response.json() as ApiEnvelope<T>; } catch { /* 빈 응답 또는 JSON이 아닌 응답 */ }
   if (!envelope || typeof envelope.success !== 'boolean') {
     throw new ApiError(response.status, 'INVALID_RESPONSE', '서버 응답 형식이 올바르지 않아요.');
   }
+  if (!envelope.success && response.status === 401) throw new ApiError(401, envelope.error_code ?? 'UNAUTHORIZED', envelope.message);
   return unwrap(envelope);
+}
+
+/** 실제 서버 호출. `{ success, code, message, data }` envelope에서 data만 반환합니다. */
+export async function fetchRequest<T>(request: FetchRequest): Promise<T> {
+  if (USE_MOCK) throw new ApiError(0, 'MOCK_TRANSPORT_ONLY', '현재는 목 모드예요. VITE_USE_MOCK=false로 설정해 주세요.');
+  return readEnvelope<T>(await sendWithRefresh(request));
+}
+
+/** 파일을 그대로 내려주는 endpoint(PDF, 내보내기 등)용. 오류 응답은 envelope로 해석합니다. */
+export async function fetchFile(request: FetchRequest): Promise<{ blob: Blob; fileName?: string }> {
+  if (USE_MOCK) throw new ApiError(0, 'MOCK_TRANSPORT_ONLY', '현재는 목 모드예요. VITE_USE_MOCK=false로 설정해 주세요.');
+  const response = await sendWithRefresh(request);
+  if (!response.ok) return readEnvelope<never>(response);
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const plain = /filename="?([^";]+)"?/i.exec(disposition)?.[1];
+  let fileName: string | undefined;
+  try { fileName = encoded ? decodeURIComponent(encoded) : plain; } catch { fileName = plain; }
+  return { blob: await response.blob(), fileName };
 }
 
 export function fail(code: number, errorCode: string, message: string): never {
