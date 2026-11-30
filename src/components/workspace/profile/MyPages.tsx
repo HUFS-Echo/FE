@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '../../../lib/session';
-import { getMe, updateMe, getUserSettings, updateUserSettings, agreeLearningConsent, revokeLearningConsent, exportLearningData } from '../../../api/auth';
+import { getMe, updateMe, getUserSettings, updateUserSettings } from '../../../api/auth';
 import { getStudentCourses, leaveCourse } from '../../../api/studentCourses';
 import { useApi, ApiEmptyState, ApiErrorState, ApiLoadingState } from '../../../api/useApi';
 import type { Course } from '../../../api/types';
@@ -27,13 +27,10 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
   const [name, setName] = useState(session.name);
   const [deptYear, setDeptYear] = useState(`${session.department} · ${session.year || '2학년'}`);
   const [settingsOverride, setSettingsOverride] = useState<Partial<StudentSettings['notifications']> | null>(null);
-  const [consentOverride, setConsentOverride] = useState<StudentSettings['consent'] | null>(null);
   const [saving, setSaving] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [modal, setModal] = useState<Course | null>(null);
   const settings = settingsApi.data;
   const notifications = { ...settings?.notifications, ...settingsOverride };
-  const consent = consentOverride ?? settings?.consent;
   const courses = (coursesApi.data?.courses ?? []).filter((course) => course.enrolled);
   const visibleProfile = profileApi.data;
   useEffect(() => {
@@ -59,33 +56,6 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
       const result = await updateUserSettings({ notifications: patch });
       setSettingsOverride(result.notifications);
     } catch (error) { onToast(error instanceof Error ? error.message : '설정을 저장하지 못했어요.'); }
-  }
-  async function changeConsent() {
-    try {
-      if (consent?.agreed) {
-        const result = await revokeLearningConsent();
-        setConsentOverride({ agreed: result.agreed, agreedAt: '' });
-        onToast('학습 기록 활용 동의를 철회했어요. (데모)');
-      } else {
-        const result = await agreeLearningConsent();
-        setConsentOverride(result);
-      }
-    } catch (error) { onToast(error instanceof Error ? error.message : '동의 설정을 변경하지 못했어요.'); }
-  }
-  async function downloadLearningData() {
-    setExporting(true);
-    try {
-      const result = await exportLearningData('json');
-      const blob = new Blob([result.content], { type: 'application/json;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = result.fileName;
-      link.click();
-      URL.revokeObjectURL(url);
-      onToast('내 학습 기록 파일을 준비했어요.');
-    } catch (error) { onToast(error instanceof Error ? error.message : '학습 기록을 준비하지 못했어요.'); }
-    finally { setExporting(false); }
   }
   async function confirmLeave() {
     if (!modal) return;
@@ -117,10 +87,6 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
     </div><div className="profile-column">
       <Section title="알림" desc="필요한 학습 알림만 받아요.">
         {settingsApi.loading ? <ApiLoadingState label="알림 설정을 불러오는 중…" /> : settingsApi.error ? <ApiErrorState error={settingsApi.error} onRetry={settingsApi.retry} /> : <><Toggle label="새 학습 범위 공개" checked={Boolean(notifications.newScope)} onChange={() => void changeNotification('newScope')} /><Toggle label="마감 하루 전" checked={Boolean(notifications.dueTomorrow)} onChange={() => void changeNotification('dueTomorrow')} /></>}
-      </Section>
-      <Section title="개인정보 · 데이터" desc="학습 데이터 사용 방식을 관리합니다.">
-        {settingsApi.loading ? <ApiLoadingState label="동의 정보를 불러오는 중…" /> : settingsApi.error ? <ApiErrorState error={settingsApi.error} onRetry={settingsApi.retry} /> : <><div className="consent-banner"><b>{consent?.agreed ? '학습 기록 활용에 동의했어요' : '학습 기록 활용 동의를 철회했어요'}</b><span>{consent?.agreedAt ? `동의일 · ${consent.agreedAt.replaceAll('-', '.')}` : '동의하지 않음'}</span><button onClick={() => void changeConsent()}>{consent?.agreed ? '동의 철회' : '동의하기'}</button></div><p className="profile-info">음성은 텍스트로 바꾼 뒤 저장하지 않아요. 학습 기록은 수업 개선과 개인화에만 사용됩니다.</p></>}
-        <button className="btn-ghost" disabled={exporting} onClick={() => void downloadLearningData()}>{exporting ? '준비 중…' : '내 학습 기록 내려받기'}</button>
       </Section>
       <Section title="계정"><div className="account-actions"><button className="btn-danger" onClick={onLogout}>로그아웃</button></div></Section>
     </div></div>

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { SubjectId } from '../../../config/learning';
 import { getCorrections } from '../../../api/corrections';
-import { useApi, ApiEmptyState, ApiLoadingState } from '../../../api/useApi';
+import { useApi } from '../../../api/useApi';
 import { StudentCoursePicker } from './StudentCoursePicker';
 
 export type StudentNavKey = 'home' | 'practice' | 'history' | 'me';
@@ -22,8 +22,6 @@ export function StudentSidebar({ subject, active, onNavigate, onSubjectChange }:
   return <aside className="student-side">
     <StudentCoursePicker variant="sidebar" subject={subject} onChange={onSubjectChange} />
     <nav className="side-nav" aria-label="학생 메뉴">{NAV.map((item) => <button key={item.key} type="button" className={active === item.key ? 'is-active' : ''} aria-current={active === item.key ? 'page' : undefined} onClick={() => onNavigate(item.key)}><NavIcon name={item.icon} /><span>{item.label}</span>{item.key === 'history' && count > 0 && <i className="side-nav__count">{count}</i>}</button>)}</nav>
-    {corrections.loading && <ApiLoadingState label="교정 기록을 불러오는 중…" />}
-    {!corrections.loading && !corrections.error && count === 0 && <ApiEmptyState message="교정 기록이 아직 없어요." />}
   </aside>;
 }
 
