@@ -80,7 +80,7 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
       <Section title="수강 과목" desc="연결된 과목과 이번 주 학습 범위예요.">
         {coursesApi.loading ? <ApiLoadingState label="수강 과목을 불러오는 중…" /> : coursesApi.error ? <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry} /> : courses.length === 0 ? <ApiEmptyState message="연결된 수강 과목이 없어요." /> : <div className="course-profile-list">{courses.map((course) => {
           const typeLabel = course.type === 'GRAMMAR' ? '문법·문제 풀이' : course.typeLabel;
-          const scopeTitle = course.type === 'WRITING' ? '학교 파티 읽기' : course.type === 'SPEAKING' ? '아사이 가게 주문·가격 묻기' : course.currentScopeTitle ?? '학습 범위 없음';
+          const scopeTitle = course.currentScopeTitle ?? '학습 범위 없음';
           return <article key={course.courseId}><div><b>{course.title}</b><span>{typeLabel} · {course.code} · {course.professorName ?? '김교수'} · {course.section ?? '01분반'}</span><small>이번 주 · {scopeTitle}</small></div><button onClick={() => setModal(course)}>과목 나가기</button></article>;
         })}</div>}
       </Section>
