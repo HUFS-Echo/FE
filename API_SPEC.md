@@ -436,6 +436,7 @@ access 토큰이 만료되면(401) 다시 발급. refresh 토큰을 쓸지는 �
   "nextCursor": "eyJpZCI6NzAwfQ" }
 ```
 - 기록이 없으면 items 빈 배열, 화면은 '교정 기록이 아직 없어요.'
+- **2026.11.28 변경:** 항목에 `reviewStatus`(교수가 신고를 처리한 결과)가 추가됐습니다. `AI_ERROR`(AI 오류로 확인) / `CUSTOM`(교수가 고친 교정) / null(미신고·미처리·"AI 교정이 맞아요"). `CUSTOM`이면 `corrected`·`explanation`은 교수가 쓴 내용으로 내려옵니다. 자유 연습에서 나온 교정은 `week`가 null이고, 응답에 `newCount`(안 본 교정 수)가 있습니다.
 
 ### B9. 맞춤 연습 생성 `POST /student/custom-practice` — Bearer(학생만)
 교정 기록의 반복 오류를 우선으로 5문제. 명세 원문은 "예전에 틀린 문장을 올바르게 고쳐 쓰는 형식". 기록이 없으면 빈 목록.
@@ -482,36 +483,50 @@ access 토큰이 만료되면(401) 다시 발급. refresh 토큰을 쓸지는 �
 ```
 
 ### B13. AI 오류 신고 목록 `GET /prof/feedback-reports?courseId=&sectionId=&week=&status=OPEN|RESOLVED` — Bearer(교수만)
+*2026.11.28 변경 반영.* 쿼리는 모두 선택입니다(없으면 첫 과목·첫 분반·이번 주차, `status`가 없으면 OPEN).
 ```json
 // 200 data
-{ "counts": { "open": 2, "resolved": 0 },
-  "reports": [ { "reportId": 31, "type": "OVER_CORRECTION", "typeLabel": "과잉 교정", "reportedAt": "2026-11-21T10:42:00", "week": 3, "sourcePage": 29,
-                 "student": { "maskedName": "김*윤", "maskedStudentNo": "2025****11" },
-                 "studentSentence": "Eu estou cansada.", "aiCorrection": "Eu sou cansada.", "aiExplanation": "estar를 ser로 바꾸는 편이 자연스럽습니다.",
-                 "comment": "맞게 쓴 것 같은데 틀렸다고 나왔어요.", "status": "OPEN" } ],
+{ "courseId": 1, "sectionId": 1, "week": 3,
+  "counts": { "open": 1, "resolved": 1 },
+  "reports": [
+    { "reportId": 31, "type": "OVER_CORRECTION", "typeLabel": "과잉 교정", "reportedAt": "2026-11-21T10:42:00", "week": 3, "sourcePage": 29,
+      "student": { "maskedName": "김*윤", "maskedStudentNo": "2025****11" },
+      "studentSentence": "Eu estou cansada.", "aiCorrection": "Eu sou cansada.", "aiExplanation": "estar를 ser로 바꾸는 편이 자연스럽습니다.",
+      "comment": "맞게 쓴 것 같은데 틀렸다고 나왔어요.", "status": "RESOLVED",
+      "resolution": "CUSTOM", "customText": "Eu estou cansada.", "customExplanation": "일시적인 상태는 estar를 씁니다." },
+    { "reportId": 32, "type": "OTHER", "typeLabel": "기타", "reportedAt": "2026-11-22T14:10:00", "week": null, "sourcePage": null,
+      "student": { "maskedName": "박*서", "maskedStudentNo": "2024****28" },
+      "studentSentence": "…", "aiCorrection": "…", "aiExplanation": "…", "comment": "…", "status": "OPEN",
+      "resolution": null, "customText": null, "customExplanation": null } ],
   "quality": { "reportRate": 0.8, "reportCount": 2, "correctionCount": 386,
-               "byType": [ { "typeLabel": "과잉 교정", "count": 1 }, { "typeLabel": "문법 용어 혼동", "count": 1 } ] } }
+               "byType": [ { "type": "OVER_CORRECTION", "typeLabel": "과잉 교정", "count": 1 }, { "type": "OTHER", "typeLabel": "기타", "count": 1 } ] } }
 ```
-
+- **그 주차 신고 = 그 주차 문제의 교정 + 그 주차 기간에 과목을 골라 한 자유 연습의 교정.** 자유 연습 신고는 `reports[].week`가 null(`sourcePage`도 null일 수 있음)이며 화면에는 "자유 연습"으로 표시합니다.
+- `counts`는 `status`와 상관없이 그 주차 기준입니다. `status`를 안 보내면 OPEN만 내려오므로, 화면은 확인 필요·처리 완료 탭을 위해 OPEN·RESOLVED를 둘 다 요청해 합칩니다.
+- `resolution`·`customText`·`customExplanation`은 처리 전에는 null입니다. `byType`은 0건인 유형을 뺍니다.
+- `reportRate`는 신고 ÷ 교정 × 100(% 단위, 0.8 = 0.8%)이고 교정이 없으면 null입니다. `week`는 분반에 주차가 하나도 없으면 null입니다.
+- 없는 주차를 보내면 404 "해당 주차가 없어요."
 ### B14. AI 오류 신고 처리 `PATCH /prof/feedback-reports/{reportId}` — Bearer(교수만)
-"AI 교정이 맞아요" / "AI 오류로 표시" / "올바른 교정 입력". AI 오류이거나 교수가 고친 경우 학생 교정 기록에도 반영.
+"AI 교정이 맞아요" / "AI 오류로 표시" / "올바른 교정 입력". AI 오류이거나 교수가 고친 경우 학생 교정 기록(`reviewStatus`)에도 반영됩니다.
 ```json
 // request
 { "resolution": "CUSTOM", "correctedText": "Eu estou cansada.", "explanation": "일시적인 상태는 estar를 씁니다. 학생 문장이 맞아요." }
 // 200 data ("신고를 처리했어요.")
 { "reportId": 31, "status": "RESOLVED", "resolution": "CUSTOM" }
 ```
-- resolution: AI_CORRECT / AI_ERROR / CUSTOM (CUSTOM 이면 correctedText 필수)
-- 400: CUSTOM 인데 correctedText 없음 / 409: 이미 처리된 신고
-
+| 필드 | 필수 | 설명 |
+|---|---|---|
+| `resolution` | O | `AI_CORRECT` / `AI_ERROR` / `CUSTOM` |
+| `correctedText` | CUSTOM일 때 | 교수가 쓴 올바른 교정. 학생 교정 기록의 `corrected`가 됩니다. |
+| `explanation` | 선택 | CUSTOM일 때 학생에게 보이는 설명(학생 교정 기록의 `explanation`). 화면은 CUSTOM에서만 보냅니다. |
+- 400: CUSTOM인데 `correctedText`가 없음 / 409 `REPORT_ALREADY_RESOLVED`: 이미 처리된 신고
 ### B15. 신고 처리 되돌리기 `POST /prof/feedback-reports/{reportId}/reopen` — Bearer(교수만)
-처리 결과를 지우고 OPEN 으로. 학생 교정 기록 변경도 되돌림.
+처리 결과를 지우고 OPEN으로 되돌립니다. 학생 교정 기록은 처음부터 바뀐 것이 아니라 신고 처리 결과가 겹쳐 보이는 것이므로, 되돌리면 원래 교정으로 돌아갑니다.
 ```json
 // 200 data ("신고 처리를 되돌렸어요.")
 { "reportId": 31, "status": "OPEN", "resolution": null }
 ```
-- 409 REPORT_NOT_RESOLVED "아직 처리하지 않은 신고예요."
-
+- 409 `REPORT_NOT_RESOLVED` "아직 처리하지 않은 신고예요."
 ### B16. AI 주간 분석 `GET /prof/insights?courseId=&sectionId=&week=` — Bearer(교수만)
 취약점 리포트 "AI 주간 분석" 카드. 오류 집계는 규칙 계산, 요약 문장만 AI. 주차당 한 번 만들어 캐시 권장.
 ```json

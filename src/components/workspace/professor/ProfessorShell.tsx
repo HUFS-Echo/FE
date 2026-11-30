@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Session } from '../../../lib/session';
 import { getProfessorCourses } from '../../../api/profCourses';
 import { getFeedbackReports } from '../../../api/feedbackReports';
@@ -26,7 +26,7 @@ export function ProfessorShell({ path, session, onNavigate, onSessionUpdate, onT
     window.addEventListener('hufs-demo-change', refreshBadge);
     return () => window.removeEventListener('hufs-demo-change', refreshBadge);
   }, [feedbackApi.retry]);
-  const openCount = useMemo(() => filters.section === '01' ? (feedbackApi.data?.reports.filter((item) => item.week === filters.week && item.status === 'OPEN').length ?? 0) : 0, [feedbackApi.data, filters.section, filters.week]);
+  const openCount = feedbackApi.data?.counts.open ?? 0;
   const isScopeBuilderPath = path === '/prof/scope/new' || path.startsWith('/prof/scope/new/edit/');
   const route = isScopeBuilderPath ? '/prof/scope/new' : path;
   const shellError = externalError ?? coursesApi.error ?? feedbackApi.error;
