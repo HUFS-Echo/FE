@@ -143,6 +143,8 @@ async function readEnvelope<T>(response: Response): Promise<T> {
   let envelope: ApiEnvelope<T> | null = null;
   try { envelope = await response.json() as ApiEnvelope<T>; } catch { /* 빈 응답 또는 JSON이 아닌 응답 */ }
   if (!envelope || typeof envelope.success !== 'boolean') {
+    // 웹서버가 본문 크기 제한으로 413을 직접 돌려주면 JSON이 아니에요.
+    if (response.status === 413) throw new ApiError(413, 'FILE_TOO_LARGE', '파일은 20MB까지 올릴 수 있어요.');
     throw new ApiError(response.status, 'INVALID_RESPONSE', '서버 응답 형식이 올바르지 않아요.');
   }
   if (!envelope.success && response.status === 401) throw new ApiError(401, envelope.error_code ?? 'UNAUTHORIZED', envelope.message);

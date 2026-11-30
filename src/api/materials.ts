@@ -1,4 +1,4 @@
-import { USE_MOCK, fail, fetchRequest, mockRequest } from './client';
+import { ApiError, USE_MOCK, fail, fetchRequest, mockRequest } from './client';
 import type { Material } from './types';
 let materials: Material[] = [
   { materialId: 1, fileName: 'Português_A1_2026.pdf', pageCount: 120, usedScopeCount: 3, fileUrl: '/mock/materials/1.pdf', uploadedAt: '2026-11-17T09:00:00', lastUsedAt: '2026-11-23T10:00:00' },
@@ -14,6 +14,8 @@ function mockDeleteMaterial(materialId: number) { return mockRequest<null>('A18'
 /** A16 POST /prof/materials — multipart/form-data(file) */
 export function uploadMaterial(file: File) {
   if (USE_MOCK) return mockUploadMaterial(file);
+  // 서버 한도는 20MB예요. 초과하면 서버가 413을 주는데 브라우저에서는 연결 오류처럼 보일 수 있어서 미리 안내합니다.
+  if (file.size > 20 * 1024 * 1024) return Promise.reject(new ApiError(413, 'FILE_TOO_LARGE', '파일은 20MB까지 올릴 수 있어요.'));
   const body = new FormData();
   body.append('file', file);
   return fetchRequest<{ materialId: number; fileName: string; pageCount: number }>({ method: 'POST', path: '/prof/materials', body });
