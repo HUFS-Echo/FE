@@ -2,6 +2,7 @@ import { CORRECTION_HISTORY } from '../config/learning';
 import { getDemoState, updateDemoState } from '../lib/demoStore';
 import { ApiError, fail, fetchRequest, request } from './client';
 import { readSession } from '../lib/session';
+import { toRealCourseId } from './courseIds';
 import type { Correction, CorrectionList, FeedbackReportType } from './types';
 import { createRelativeMockTimestamp } from './mockDate';
 
@@ -36,9 +37,10 @@ const isReported = (item: Correction, reportedIds: number[]) => !!item.reviewSta
 const MAX_CORRECTION_PAGES = 20;
 async function fetchAllCorrections(filters: { week?: number; courseId?: number; cursor?: string; size?: number }): Promise<CorrectionList> {
   let cursor = filters.cursor;
+  const courseId = filters.courseId === undefined ? undefined : await toRealCourseId(filters.courseId);
   let result: CorrectionList | null = null;
   for (let page = 0; page < MAX_CORRECTION_PAGES; page += 1) {
-    const data: CorrectionList = await fetchRequest<CorrectionList>({ method: 'GET', path: '/student/corrections', query: { courseId: filters.courseId, week: filters.week, cursor, size: filters.size ?? 20 } });
+    const data: CorrectionList = await fetchRequest<CorrectionList>({ method: 'GET', path: '/student/corrections', query: { courseId, week: filters.week, cursor, size: filters.size ?? 20 } });
     result = result ? { ...data, items: [...result.items, ...data.items] } : data;
     if (!data.nextCursor) break;
     cursor = data.nextCursor;

@@ -15,10 +15,11 @@ export function StudentHome({ session, subject, onOpen }: Props) {
   if (home.error) return <ApiErrorState error={home.error} onRetry={home.retry} />;
   if (!home.data) return <ApiEmptyState message="이번 주 학습 정보를 찾을 수 없어요." />;
   const current = home.data;
-  if (!current.scope) return <ApiEmptyState message="아직 게시된 학습 범위가 없어요." />;
+  // 이번 주 범위가 없어도 지난 주차와 앞으로의 주차 목록은 보여 줍니다.
+  if (!current.scope) return <div className="home"><ApiEmptyState message="아직 게시된 학습 범위가 없어요." /><div className="home__grid"><WeekList subject={subject} onOpen={onOpen} /></div></div>;
   const weekLabel = `${current.week}주차`;
   return <div className="home">
-    <header className="home__top"><div><p className="home__eyebrow">{weekLabel} · PORTUGUÊS A1</p><h1><span>Olá,</span> {session.name}님!</h1><p className="home__sub"><b>{current.greeting.word}</b>는 포르투갈어로 {current.greeting.meaning}예요.</p></div></header>
+    <header className="home__top"><div><p className="home__eyebrow">{weekLabel} · PORTUGUÊS A1</p><h1><span>Olá,</span> {session.name}님!</h1>{current.greeting && <p className="home__sub"><b>{current.greeting.word}</b>는 포르투갈어로 {current.greeting.meaning}예요.</p>}</div></header>
     <section className={`hero-card hero-card--${courseTone[subject]}`} aria-labelledby="weekly-study-title">
       <span className="hero-card__grid" aria-hidden="true" />
       <div className="hero-card__copy"><div className="hero-card__heading"><div className="hero-card__context"><span className="hero-card__week">{weekLabel}</span><p className="hero-card__eyebrow">이번 주 학습</p></div><span className="hero-card__subject">{current.course.title} <i aria-hidden="true">·</i> {current.course.typeLabel}</span></div>

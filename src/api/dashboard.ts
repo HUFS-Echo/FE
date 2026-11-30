@@ -1,4 +1,5 @@
-import { USE_MOCK, fetchRequest, mockRequest } from './client';
+import { ApiError, USE_MOCK, fetchRequest, mockRequest } from './client';
+import { toRealCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import type { ApiQuery, Dashboard } from './types';
 import { createRelativeMockTimestamp } from './mockDate';
@@ -40,8 +41,10 @@ function mockDashboard(filters: ApiQuery = {}) {
   }));
 }
 /** B12 GET /prof/dashboard — avgProgress, avgErrorRate, errorRate, mainError, lastActiveAt은 null일 수 있어요. */
-export async function getDashboard(filters: ApiQuery = {}): Promise<Dashboard> {
+export async function getDashboard(filters: ApiQuery = {}): Promise<Dashboard | null> {
   if (USE_MOCK) return mockDashboard(filters);
   const sectionId = await resolveSectionId(filters.courseId ?? 1, filters.sectionId ?? 1);
-  return fetchRequest<Dashboard>({ method: 'GET', path: '/prof/dashboard', query: { courseId: filters.courseId, sectionId, week: filters.week } });
+  try { return await fetchRequest<Dashboard>({ method: 'GET', path: '/prof/dashboard', query: { courseId: await toRealCourseId(filters.courseId ?? 1), sectionId, week: filters.week } }); }
+  // 그 과목·분반에 없는 주차면 서버가 404를 줘요. 오류 화면 대신 빈 현황으로 보여 줍니다.
+  catch (error) { if (error instanceof ApiError && error.code === 404) return null; throw error; }
 }

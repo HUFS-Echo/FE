@@ -2,6 +2,7 @@ import { getDemoState, updateDemoState, type LearningScope as StoredScope } from
 import { createScopeExercises } from '../config/scopePreview';
 import { DEMO_REFERENCE_DATE, DEMO_WEEK_DATES } from './mockDate';
 import { ApiError, USE_MOCK, fail, fetchFile, fetchRequest, mockRequest } from './client';
+import { ensureCourseMap, toRealCourseId, toSlotCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import { FORMAT_LABELS, TEMPLATE_FORMATS } from './practiceSets';
 import type { ExerciseType, LearningScope, Question, ScopeList, ScopeStatus } from './types';
@@ -93,7 +94,7 @@ export function extractQuestions(payload: unknown): Question[] {
 const isEmptyScope = (scope: { title: string | null; pdfPages: string | null }) => scope.title == null && scope.pdfPages == null;
 const rawScopes = async (courseId: number, sectionId: number) => (await fetchRequest<ScopeListResponse>({ method: 'GET', path: '/prof/scopes', query: { courseId, sectionId } }));
 const liveGetScopes = async (courseId: number, sectionNumber: number): Promise<ScopeList> => {
-  const data = await rawScopes(courseId, await resolveSectionId(courseId, sectionNumber));
+  const data = await rawScopes(await toRealCourseId(courseId), await resolveSectionId(courseId, sectionNumber));
   // 내용이 없는 자리 DRAFT는 목록에서 뺍니다(목 데이터에서도 범위가 없는 주차는 목록에 없어요).
   const scopes = (data.scopes ?? []).filter((scope) => !isEmptyScope(scope)).map((scope) => ({ ...scope, title: scope.title ?? '', pdfPages: scope.pdfPages ?? '', exerciseType: scope.exerciseType ?? undefined }));
   const published = scopes.filter((scope) => scope.status === 'DONE' || scope.status === 'IN_PROGRESS');
@@ -105,9 +106,10 @@ const putScope = (scopeId: number, body: ScopeBody) => fetchRequest<{ scopeId: n
 const liveCreateScope = async (input: { courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; title?: string }) => {
   const sectionId = await resolveSectionId(input.courseId, input.sectionId);
   const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title: input.title ?? '', exerciseType: input.exerciseType };
-  const slot = (await rawScopes(input.courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
+  const courseId = await toRealCourseId(input.courseId);
+  const slot = (await rawScopes(courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
   if (slot) { await putScope(slot.scopeId, body); return { scopeId: slot.scopeId, status: slot.status }; }
-  return fetchRequest<{ scopeId: number; status: ScopeStatus }>({ method: 'POST', path: '/prof/scopes', body: { courseId: input.courseId, sectionId, week: input.week, ...body } });
+  return fetchRequest<{ scopeId: number; status: ScopeStatus }>({ method: 'POST', path: '/prof/scopes', body: { courseId, sectionId, week: input.week, ...body } });
 };
 const liveGetExercises = async (scopeId: number): Promise<Question[]> => {
   try { return extractQuestions(await fetchRequest<unknown>({ method: 'GET', path: `/prof/scopes/${scopeId}/ai/exercises` })); }
@@ -115,7 +117,8 @@ const liveGetExercises = async (scopeId: number): Promise<Question[]> => {
 };
 const liveGetScope = async (scopeId: number): Promise<LearningScope> => {
   const detail = await fetchRequest<ScopeDetailResponse>({ method: 'GET', path: `/prof/scopes/${scopeId}` });
-  return { scopeId: detail.scopeId, courseId: detail.courseId, sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions: await liveGetExercises(scopeId), status: detail.status, updatedAt: detail.updatedAt };
+  await ensureCourseMap();
+  return { scopeId: detail.scopeId, courseId: toSlotCourseId(detail.courseId), sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions: await liveGetExercises(scopeId), status: detail.status, updatedAt: detail.updatedAt };
 };
 const liveUpdateScope = async (scopeId: number, input: Partial<Omit<LearningScope, 'status'>>): Promise<LearningScope> => {
   // PUT은 5개 필드를 모두 받으므로 비어 있는 값은 서버의 현재 값으로 채웁니다. 문제 내용은 PUT 대상이 아니라 이 요청에 포함하지 않습니다.
@@ -144,20 +147,21 @@ async function slicePdf(source: Blob, startPage: number, endPage: number): Promi
 async function liveGenerateExercises(input: GenerateExercisesInput) {
   if (!input.exerciseType) fail(400, 'INVALID_EXERCISE_TYPE', '출제 유형을 선택해 주세요.');
   const sectionId = await resolveSectionId(input.courseId, input.sectionId ?? 1);
+  const courseId = await toRealCourseId(input.courseId);
   const title = (input.title?.trim() || '임시 저장').slice(0, 80);
   let scopeId = input.scopeId;
   if (!scopeId && input.week) {
-    const existing = (await rawScopes(input.courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
+    const existing = (await rawScopes(courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
     const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title, exerciseType: input.exerciseType };
     if (existing) {
       scopeId = existing.scopeId;
       if (existing.status === 'DRAFT') await putScope(scopeId, body);
     } else {
-      scopeId = (await fetchRequest<{ scopeId: number }>({ method: 'POST', path: '/prof/scopes', body: { courseId: input.courseId, sectionId, week: input.week, ...body } })).scopeId;
+      scopeId = (await fetchRequest<{ scopeId: number }>({ method: 'POST', path: '/prof/scopes', body: { courseId, sectionId, week: input.week, ...body } })).scopeId;
     }
   }
   if (!scopeId) fail(400, 'INVALID_INPUT', '주차를 선택해 주세요.');
-  const types = await fetchRequest<{ types: Array<{ type: ExerciseType; mode?: string; label: string }> }>({ method: 'GET', path: '/prof/exercise-types', query: { courseId: input.courseId } });
+  const types = await fetchRequest<{ types: Array<{ type: ExerciseType; mode?: string; label: string }> }>({ method: 'GET', path: '/prof/exercise-types', query: { courseId } });
   const mode = types.types.find((item) => item.type === input.exerciseType)?.mode ?? ({ GRAMMAR: 'grammar', READING_WRITING: 'literacy', SPEAKING: 'conversation' } as const)[input.exerciseType];
   const file = await fetchFile({ method: 'GET', path: `/prof/materials/${input.materialId}/file` });
   const body = new FormData();

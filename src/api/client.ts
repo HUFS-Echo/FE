@@ -77,25 +77,25 @@ function buildUrl(path: string, query?: FetchQuery) {
   return `${API_BASE_URL.replace(/\/$/, '')}${path}${qs ? `?${qs}` : ''}`;
 }
 
-let refreshing: Promise<string | null> | null = null;
+type RefreshResult = { token: string | null; /** 서버가 재발급을 거절함(쿠키 없음·만료). 네트워크 오류는 false */ rejected: boolean };
+let refreshing: Promise<RefreshResult> | null = null;
 /** refresh token(HttpOnly 쿠키)으로 access token을 재발급합니다. 동시 호출은 한 번만 보냅니다. */
-function refreshAccessToken(): Promise<string | null> {
+function refreshAccessToken(): Promise<RefreshResult> {
   if (!refreshing) {
-    refreshing = (async () => {
+    refreshing = (async (): Promise<RefreshResult> => {
       try {
         const response = await fetch(buildUrl('/auth/refresh'), { method: 'POST', credentials: 'include' });
-        if (!response.ok) return null;
+        if (!response.ok) return { token: null, rejected: true };
         const envelope = await response.json() as ApiEnvelope<{ accessToken: string }>;
         const token = envelope.success ? envelope.data?.accessToken : undefined;
-        if (!token) return null;
+        if (!token) return { token: null, rejected: true };
         saveAccessToken(token);
-        return token;
-      } catch { return null; }
+        return { token, rejected: false };
+      } catch { return { token: null, rejected: false }; }
     })().finally(() => { refreshing = null; });
   }
   return refreshing;
 }
-
 async function send(request: FetchRequest, accessToken: string | undefined): Promise<Response> {
   const isFormData = typeof FormData !== 'undefined' && request.body instanceof FormData;
   const headers: Record<string, string> = { ...getAuthHeaders(accessToken) };
@@ -112,21 +112,33 @@ async function send(request: FetchRequest, accessToken: string | undefined): Pro
   }
 }
 
-/** 401이면 refresh 후 한 번 재시도하고, 재발급도 실패하면 로그인 화면으로 보냅니다. */
+/**
+ * 401이면 refresh 후 한 번 재시도하고, 재발급도 거절되면 로그인 화면으로 보냅니다.
+ * 서버의 401 응답에는 CORS 헤더가 없어서, 브라우저는 401 대신 "네트워크 오류"로 보여 줘요. 그래서 오류가 나면 토큰 문제인지 재발급으로 한 번 확인합니다.
+ */
 async function sendWithRefresh(request: FetchRequest): Promise<Response> {
   if (!API_BASE_URL) throw new ApiError(0, 'API_BASE_URL_MISSING', 'VITE_API_BASE_URL을 설정해 주세요.');
-  let response = await send(request, request.accessToken);
-  if (response.status === 401 && !AUTH_PATHS.includes(request.path)) {
-    const token = await refreshAccessToken();
-    if (token) response = await send(request, token);
-    if (response.status === 401) {
-      goToLogin();
-      throw new ApiError(401, 'UNAUTHORIZED', '로그인이 만료됐어요. 다시 로그인해 주세요.');
-    }
+  const isAuthPath = AUTH_PATHS.includes(request.path);
+  const token = request.accessToken ?? readAccessToken();
+  const expire = (): never => { goToLogin(); throw new ApiError(401, 'UNAUTHORIZED', '로그인이 만료됐어요. 다시 로그인해 주세요.'); };
+  // 목 모드에서 저장된 가짜 토큰이 남아 있으면 서버가 항상 거절하므로 바로 다시 로그인하게 합니다.
+  if (!isAuthPath && token?.startsWith('mock-')) return expire();
+  let response: Response;
+  try { response = await send(request, request.accessToken); }
+  catch (error) {
+    if (isAuthPath || !token) throw error;
+    const refreshed = await refreshAccessToken();
+    if (refreshed.token) return send(request, refreshed.token);
+    if (refreshed.rejected) return expire();
+    throw error;
+  }
+  if (response.status === 401 && !isAuthPath) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed.token) response = await send(request, refreshed.token);
+    if (response.status === 401) return expire();
   }
   return response;
 }
-
 async function readEnvelope<T>(response: Response): Promise<T> {
   let envelope: ApiEnvelope<T> | null = null;
   try { envelope = await response.json() as ApiEnvelope<T>; } catch { /* 빈 응답 또는 JSON이 아닌 응답 */ }
