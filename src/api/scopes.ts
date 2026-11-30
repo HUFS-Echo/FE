@@ -101,7 +101,9 @@ const liveGetScopes = async (courseId: number, sectionNumber: number): Promise<S
   const participation = published.map((scope) => scope.participants).filter((value): value is number => value != null);
   return { summary: { published: published.length, scheduledOrDraft: scopes.filter((scope) => scope.status === 'SCHEDULED' || scope.status === 'DRAFT').length, avgParticipation: participation.length ? Math.round(participation.reduce((sum, value) => sum + value, 0) / participation.length) : 0 }, studentCount: data.studentCount ?? 0, scopes: scopes as ScopeList['scopes'] };
 };
-const putScope = (scopeId: number, body: ScopeBody) => fetchRequest<{ scopeId: number; updatedAt: string }>({ method: 'PUT', path: `/prof/scopes/${scopeId}`, body });
+/** 서버는 제목을 100자까지 받아요(넘으면 400 INVALID_INPUT). */
+const clampTitle = (body: ScopeBody): ScopeBody => ({ ...body, title: body.title.slice(0, 100) });
+const putScope = (scopeId: number, body: ScopeBody) => fetchRequest<{ scopeId: number; updatedAt: string }>({ method: 'PUT', path: `/prof/scopes/${scopeId}`, body: clampTitle(body) });
 /** 같은 주차에 내용 없는 DRAFT 자리가 이미 있으면(POST는 409) 그 자리를 채웁니다. */
 const liveCreateScope = async (input: { courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; title?: string }) => {
   const sectionId = await resolveSectionId(input.courseId, input.sectionId);
@@ -109,7 +111,7 @@ const liveCreateScope = async (input: { courseId: number; sectionId: number; wee
   const courseId = await toRealCourseId(input.courseId);
   const slot = (await rawScopes(courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
   if (slot) { await putScope(slot.scopeId, body); return { scopeId: slot.scopeId, status: slot.status }; }
-  return fetchRequest<{ scopeId: number; status: ScopeStatus }>({ method: 'POST', path: '/prof/scopes', body: { courseId, sectionId, week: input.week, ...body } });
+  return fetchRequest<{ scopeId: number; status: ScopeStatus }>({ method: 'POST', path: '/prof/scopes', body: { courseId, sectionId, week: input.week, ...clampTitle(body) } });
 };
 const liveGetExercises = async (scopeId: number): Promise<Question[]> => {
   try { return extractQuestions(await fetchRequest<unknown>({ method: 'GET', path: `/prof/scopes/${scopeId}/ai/exercises` })); }
