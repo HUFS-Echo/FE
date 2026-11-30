@@ -16,7 +16,7 @@ export function Overview({ onNavigate }: Props) {
   const dashboard = dashboardApi.data; const sectionSize = dashboard?.studentCount ?? 0;
   const subject = t(dashboard?.courseTitle ?? subjectNames[filters.course]); const sectionLabel = t(filters.section === '01' ? '01분반' : '02분반');
   const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
-  const feedbackCount = filters.section === '01' ? feedbackApi.data?.reports.filter((report) => report.status === 'OPEN' && report.week === filters.week).length ?? 0 : 0;
+  const feedbackCount = feedbackApi.data?.counts.open ?? 0;
   const rows = filters.section === '02' ? [] : dashboard?.students ?? [];
   const dateText = dashboard?.startDate && dashboard.endDate ? `${dashboard.startDate.slice(5).replace('-', '.')}–${dashboard.endDate.slice(5).replace('-', '.')}` : weekDates[filters.week] ?? '';
   const retryAll = () => { dashboardApi.retry(); feedbackApi.retry(); };

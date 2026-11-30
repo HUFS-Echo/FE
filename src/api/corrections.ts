@@ -55,18 +55,23 @@ export function getCorrections(filters: { week?: number; courseId?: number; curs
     const items = CORRECTION_HISTORY.map((item, index) => {
       const correctionId = index + 1;
       const week = Number(item.week.replace(/\D/g, '')) || 3;
+      const report = feedback.find((entry) => entry.correctionId === correctionId);
+      // 교수가 처리한 신고만 reviewStatus로 보이고(AI 교정이 맞다고 한 경우는 null), CUSTOM이면 교정·설명이 교수가 쓴 내용으로 바뀝니다.
+      const resolved = report?.status === 'RESOLVED' ? report : undefined;
+      const custom = resolved?.resolution === 'CUSTOM';
       return {
         correctionId,
         week,
         tag: item.tag,
         original: item.original,
-        corrected: item.corrected,
-        explanation: item.explanation,
+        corrected: custom && resolved?.correctedText ? resolved.correctedText : item.corrected,
+        explanation: custom ? resolved?.customExplanation ?? item.explanation : item.explanation,
+        reviewStatus: resolved?.resolution === 'AI_ERROR' ? 'AI_ERROR' : custom ? 'CUSTOM' : null,
         createdAt: createRelativeMockTimestamp(...(correctionSchedule[index] ?? [index + 1, '10:40'])),
         courseId: courseIdBySubject[item.subject],
         courseTitle: item.subject === 'grammar' ? '포르투갈어 문법' : item.subject === 'writing' ? '포르투갈어 읽기와 쓰기' : '포르투갈어 회화',
         repeatCount: item.repeat,
-        reported: feedback.some((report) => report.correctionId === correctionId),
+        reported: Boolean(report),
       };
     }).filter((item) => !filters.week || item.week === filters.week);
     return { weeks: correctionWeeks, items, nextCursor: null };

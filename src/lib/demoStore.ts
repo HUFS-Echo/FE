@@ -1,9 +1,9 @@
 import type { ExerciseType, FeedbackReportType, Question, ScopeStatus } from '../api/types';
 
 export type FeedbackCase = {
-  reportId: number; courseId: number; sectionId: number; type: FeedbackReportType; typeLabel: string; reportedAt: string; week: number; sourcePage: number; correctionId?: number;
+  reportId: number; courseId: number; sectionId: number; type: FeedbackReportType; typeLabel: string; reportedAt: string; /** 자유 연습에서 나온 신고는 null */ week: number | null; sourcePage: number | null; correctionId?: number;
   student: { maskedName: string; maskedStudentNo: string }; studentSentence: string; aiCorrection: string; aiExplanation: string;
-  comment: string; status: 'OPEN' | 'RESOLVED'; resolution?: 'AI_CORRECT' | 'AI_ERROR' | 'CUSTOM'; correctedText?: string;
+  comment: string; status: 'OPEN' | 'RESOLVED'; resolution?: 'AI_CORRECT' | 'AI_ERROR' | 'CUSTOM'; correctedText?: string; /** CUSTOM 처리 때 교수가 쓴 설명(학생 교정 기록에 보임) */ customExplanation?: string;
 };
 export type LearningScope = {
   scopeId: number; courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number;
@@ -24,6 +24,7 @@ const feedbackType = (label: unknown): FeedbackReportType => label === '과잉 �
 const initialFeedback: FeedbackCase[] = [
   { reportId: 1, courseId: 1, sectionId: 1, type: 'OVER_CORRECTION', typeLabel: '과잉 교정', reportedAt: '2026-11-21T10:42:00', week: 3, sourcePage: 29, student: { maskedName: '김*윤', maskedStudentNo: '2025****11' }, studentSentence: 'Eu estou cansada.', aiCorrection: 'Eu sou cansada.', aiExplanation: 'estar를 ser로 바꾸는 편이 자연스럽습니다.', comment: '맞게 쓴 것 같은데 틀렸다고 나왔어요.', status: 'OPEN' },
     { reportId: 2, courseId: 1, sectionId: 1, type: 'TERM_CONFUSION', typeLabel: '문법 용어 혼동', reportedAt: '2026-11-20T16:05:00', week: 3, sourcePage: 30, student: { maskedName: '이*아', maskedStudentNo: '2025****04' }, studentSentence: 'A conta, por favor.', aiCorrection: 'a는 부정관사입니다.', aiExplanation: 'a는 부정관사로 쓰입니다.', comment: 'a는 정관사 아닌가요?', status: 'OPEN' },
+  { reportId: 3, courseId: 1, sectionId: 1, type: 'OTHER', typeLabel: '기타', reportedAt: '2026-11-22T14:10:00', week: null, sourcePage: null, student: { maskedName: '박*서', maskedStudentNo: '2024****28' }, studentSentence: 'Na minha casa, tem um varanda pequena.', aiCorrection: 'Na minha casa, tem uma varanda pequena.', aiExplanation: 'varanda는 여성 단수 명사라 uma를 써요.', comment: '자유 연습에서 푼 문장인데 설명이 어려워요.', status: 'OPEN' },
 ];
 const question = (questionId: number, sentence: string, answer: string, sourcePage: number): Question => ({ questionId, format: 'MULTIPLE_CHOICE', sentence, answer, choices: [], sourcePage, answerType: 'CHOICE' });
 const seededQuestions = (week: 4 | 5): Question[] => {
@@ -97,8 +98,8 @@ function migrateFeedback(value: any, index: number): FeedbackCase {
     type: value.type in { OVER_CORRECTION: 1, TERM_CONFUSION: 1, WRONG_CORRECTION: 1, OTHER: 1 } ? value.type : feedbackType(typeLabel),
     typeLabel,
     reportedAt: value.reportedAt ?? '2026-11-21T10:42:00',
-    week: Number(value.week ?? String(value.weekLabel ?? '').replace(/\D/g, '')) || 3,
-    sourcePage: Number(value.sourcePage ?? String(value.page ?? '').replace(/\D/g, '')) || 29,
+    week: value.week === null ? null : Number(value.week ?? String(value.weekLabel ?? '').replace(/\D/g, '')) || 3,
+    sourcePage: value.sourcePage === null ? null : Number(value.sourcePage ?? String(value.page ?? '').replace(/\D/g, '')) || 29,
     ...(Number.isInteger(correctionId) && correctionId > 0 ? { correctionId } : {}),
     student: value.student && typeof value.student === 'object' ? value.student : { maskedName: String(value.student ?? '').split(' · ')[0] || '학생', maskedStudentNo: String(value.student ?? '').split(' · ')[1] ?? '' },
     studentSentence: value.studentSentence ?? value.original ?? '',
@@ -108,6 +109,7 @@ function migrateFeedback(value: any, index: number): FeedbackCase {
     status: value.status === 'RESOLVED' || value.status === 'resolved' ? 'RESOLVED' : 'OPEN',
     resolution: value.resolution,
     correctedText: value.correctedText,
+    ...(typeof value.customExplanation === 'string' ? { customExplanation: value.customExplanation } : {}),
   };
 }
 export function getDemoState(): DemoState {
