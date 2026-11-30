@@ -78,7 +78,10 @@ export async function getFeedbackReports(filters: ApiQuery & { status?: 'OPEN' |
   const courseId = await toRealCourseId(filters.courseId ?? 1);
   const load = (status: 'OPEN' | 'RESOLVED') => fetchRequest<FeedbackReports>({ method: 'GET', path: '/prof/feedback-reports', query: { courseId, sectionId, week: filters.week, status } });
   // 서버는 status를 안 보내면 OPEN만 돌려줘요. 화면은 확인 필요·처리 완료 탭을 한 응답으로 나누므로 둘 다 받아 합칩니다.
-  const [first, second] = filters.status ? [await load(filters.status), null] : await Promise.all([load('OPEN'), load('RESOLVED')]);
+  let first: FeedbackReports; let second: FeedbackReports | null = null;
+  try { if (filters.status) first = await load(filters.status); else [first, second] = await Promise.all([load('OPEN'), load('RESOLVED')]); }
+  // 그 과목·분반에 없는 주차면 서버가 404를 줘요. 오류 화면 대신 신고가 없는 상태로 보여 줍니다.
+  catch (error) { if (error instanceof ApiError && error.code === 404) return { counts: { open: 0, resolved: 0 }, reports: [], quality: { reportRate: 0, reportCount: 0, correctionCount: 0, byType: [] } }; throw error; }
   const reports = [...first.reports, ...(second?.reports ?? [])].sort((a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt));
   // 신고가 없으면 reportRate가 null로 와요.
   return { ...first, reports: reports.map(normalizeReport), quality: { ...first.quality, reportRate: first.quality?.reportRate ?? 0 } };

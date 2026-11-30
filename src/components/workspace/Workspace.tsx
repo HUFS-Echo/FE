@@ -148,6 +148,12 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
 
   const courseId = filters.course === 'grammar' ? 1 : filters.course === 'writing' ? 2 : 3;
   const selectedCourse = professorCoursesApi.data?.courses.find((course) => course.courseId === courseId);
+  // 과목을 바꿨을 때 그 과목에 없는 주차가 선택돼 있으면(예: 문법 4주차 → 회화는 3주차만 있음) 있는 주차로 맞춥니다.
+  useEffect(() => {
+    if (isStudent || !selectedCourse || !selectedCourse.weeks.length || selectedCourse.weeks.some((item) => item.week === filters.week)) return;
+    const fallback = selectedCourse.weeks.find((item) => item.status === 'IN_PROGRESS') ?? selectedCourse.weeks[selectedCourse.weeks.length - 1];
+    setFilters((current) => ({ ...current, week: fallback.week }));
+  }, [isStudent, selectedCourse, filters.week]);
   const weekSuffix = (weekNumber: number) => {
     const week = selectedCourse?.weeks.find((item) => item.week === weekNumber);
     if (!week) return '';
