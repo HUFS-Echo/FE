@@ -193,7 +193,7 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
                 <Wordmark compact />
               </button>
               <span className="workspace__divider" aria-hidden="true" />
-              <span className="course-chip"><span aria-hidden="true">🇵🇹</span> PT · {t('포르투갈어')}</span>
+              <span className="course-chip"><img src="/flags/pt.png" alt="" aria-hidden="true" width={16} height={11} style={{ borderRadius: 2, objectFit: 'cover', display: 'block' }} /> PT · {t('포르투갈어')}</span>
             </div>
             <div className="workspace__tools">
               {!isStudent && (
