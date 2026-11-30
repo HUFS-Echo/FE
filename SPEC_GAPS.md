@@ -293,3 +293,9 @@ A14 weeks에 범위가 없는 주차의 status 값 미정 (프론트는 null →
 - 맞춤 연습(`/student/custom-practice`): 백엔드 개발 전입니다.
 - 과목 나가기 후 다시 연결하는 API가 없습니다.
 - 백엔드에 없는 `/practice-sets`, `/speaking-sessions`, `/writing-tasks`는 코드를 삭제했습니다.
+
+### 49. 과목·분반 id (화면 번호 ↔ 서버 id)
+- **서버:** 과목 `courseId`와 분반 `sectionId`는 DB id입니다(시드 기준 과목 1·2·3, 분반 1·2·3이지만 보장되지 않습니다).
+- **화면 필요:** 화면은 과목을 1(문법)·2(읽기와 쓰기)·3(회화), 분반을 "01분반 = 1"처럼 번호로 다룹니다.
+- **임시 처리:** `src/api/courseIds.ts`가 과목 목록의 `type`으로 서버 id를 찾아, 요청은 실제 id로 보내고 응답은 화면 번호로 바꿉니다. 분반 번호는 `GET /prof/courses`의 분반 이름("01분반")으로 실제 id를 찾습니다. `current`가 null이거나 `week`가 null이면 첫 과목·1분반·첫 주차로 대신합니다.
+- **결정 질문:** 학생 응답에도 분반 id(`sectionId`)를 내려 줄 수 있나요?

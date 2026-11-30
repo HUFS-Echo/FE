@@ -2,6 +2,7 @@ import { ApiError, USE_MOCK, fetchFile, fetchRequest, mockRequest } from './clie
 import { READING_QUESTIONS, WEEK, type SubjectId } from '../config/learning';
 import { WRITING_READING_QUESTIONS } from '../config/writingReadingPractice';
 import { SPEAKING_PRACTICE_QUESTIONS } from '../config/speakingPractice';
+import { toRealCourseId } from './courseIds';
 import { getCourseHome, getCourseIdFromLegacySubject, getCourseWeeks } from './studentCourses';
 import type { PracticeSet, PracticeSummary, Question, QuestionFormat, SubmitResponse } from './types';
 
@@ -128,7 +129,7 @@ async function startAttempt(setId: number | string | undefined, subject: Subject
     lessonId = home.practice?.lessonId;
     week = lessonId ? home.week : null;
   }
-  const data = await fetchRequest<AttemptPayload>({ method: 'POST', path: '/api/attempts', body: lessonId ? { lessonId } : { mode: FREE_MODE[subject], courseId } });
+  const data = await fetchRequest<AttemptPayload>({ method: 'POST', path: '/api/attempts', body: lessonId ? { lessonId } : { mode: FREE_MODE[subject], courseId: await toRealCourseId(courseId) } });
   return toPracticeSet(data, subject, lessonId, week);
 }
 

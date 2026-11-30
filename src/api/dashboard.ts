@@ -1,4 +1,5 @@
 import { USE_MOCK, fetchRequest, mockRequest } from './client';
+import { toRealCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import type { ApiQuery, Dashboard } from './types';
 import { createRelativeMockTimestamp } from './mockDate';
@@ -43,5 +44,6 @@ function mockDashboard(filters: ApiQuery = {}) {
 export async function getDashboard(filters: ApiQuery = {}): Promise<Dashboard> {
   if (USE_MOCK) return mockDashboard(filters);
   const sectionId = await resolveSectionId(filters.courseId ?? 1, filters.sectionId ?? 1);
-  return fetchRequest<Dashboard>({ method: 'GET', path: '/prof/dashboard', query: { courseId: filters.courseId, sectionId, week: filters.week } });
+  const data = await fetchRequest<Dashboard>({ method: 'GET', path: '/prof/dashboard', query: { courseId: await toRealCourseId(filters.courseId ?? 1), sectionId, week: filters.week } });
+  return data;
 }

@@ -1,5 +1,6 @@
 import { getDemoState, updateDemoState } from '../lib/demoStore';
 import { ApiError, USE_MOCK, fail, fetchRequest, mockRequest } from './client';
+import { toRealCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import type { ApiQuery, FeedbackReport, FeedbackReports } from './types';
 
@@ -74,7 +75,8 @@ const normalizeReport = (report: FeedbackReport): FeedbackReport => ({ ...report
 export async function getFeedbackReports(filters: ApiQuery & { status?: 'OPEN' | 'RESOLVED' } = {}): Promise<FeedbackReports> {
   if (USE_MOCK) return mockFeedbackReports(filters);
   const sectionId = await resolveSectionId(filters.courseId ?? 1, filters.sectionId ?? 1);
-  const load = (status: 'OPEN' | 'RESOLVED') => fetchRequest<FeedbackReports>({ method: 'GET', path: '/prof/feedback-reports', query: { courseId: filters.courseId, sectionId, week: filters.week, status } });
+  const courseId = await toRealCourseId(filters.courseId ?? 1);
+  const load = (status: 'OPEN' | 'RESOLVED') => fetchRequest<FeedbackReports>({ method: 'GET', path: '/prof/feedback-reports', query: { courseId, sectionId, week: filters.week, status } });
   // 서버는 status를 안 보내면 OPEN만 돌려줘요. 화면은 확인 필요·처리 완료 탭을 한 응답으로 나누므로 둘 다 받아 합칩니다.
   const [first, second] = filters.status ? [await load(filters.status), null] : await Promise.all([load('OPEN'), load('RESOLVED')]);
   const reports = [...first.reports, ...(second?.reports ?? [])].sort((a, b) => Date.parse(b.reportedAt) - Date.parse(a.reportedAt));
