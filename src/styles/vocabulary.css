@@ -1,0 +1,724 @@
+/* ==========================================================================
+   단어장 · 단어 테스트 (오늘의 단어 카드 포함)
+   기존 토큰(--navy, --blue, --ink, --line …)을 쓰고, 피그마에만 있는 색은 이 파일에서만 정의합니다.
+   ========================================================================== */
+.vocab-card,
+.vocab,
+.vocab-bubble {
+  --vocab-sky: #eaf1fa;
+  --vocab-sky-2: #dce9f8;
+  --vocab-cream: #faf0dc;
+  --vocab-ok: #2f7d60;
+  --vocab-ok-bg: #e6f3ec;
+  --vocab-bad: #9a514c;
+  --vocab-bad-bg: #faece8;
+}
+
+/* ── 공통: 말풍선 ─────────────────────────────────────────────── */
+.vocab-bubble {
+  position: relative;
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--navy);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-style: italic;
+  line-height: 1.2;
+  box-shadow: 0 6px 14px -8px rgba(11, 35, 64, 0.5);
+}
+.vocab-bubble::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: -5px;
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+
+/* ── 사이드바 "오늘의 단어" 카드 ─────────────────────────────── */
+.vocab-card {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 210px;
+  margin-top: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1.5px solid #2e5fa3;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow 0.25s var(--ease-soft),
+    transform 0.25s var(--ease-out);
+}
+.vocab-card:hover {
+  box-shadow: 0 12px 26px -16px rgba(46, 95, 163, 0.75);
+}
+.vocab-card:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.vocab-card__art {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  height: 104px;
+  overflow: hidden;
+  background: var(--vocab-sky);
+}
+.vocab-card__eyebrow {
+  position: absolute;
+  top: 12px;
+  left: 13px;
+  color: var(--blue);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+.vocab-card__bubble {
+  position: absolute;
+  top: 36px;
+  left: 13px;
+  font-size: 16px;
+}
+.vocab-card__boo {
+  position: absolute;
+  right: 2px;
+  bottom: -12px;
+  width: 98px;
+  height: 97px;
+  object-fit: contain;
+  pointer-events: none;
+}
+.vocab-card__body {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  padding: 10px 14px;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 23px;
+}
+.vocab-card__bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-top: 1px solid var(--line);
+  background: #faf7f0;
+  color: var(--navy);
+  font-size: 11.5px;
+  font-weight: 700;
+  transition: background 0.25s var(--ease-soft);
+}
+.vocab-card:hover .vocab-card__bar {
+  background: var(--vocab-sky);
+}
+.vocab-card.is-active .vocab-card__bar {
+  background: var(--vocab-sky);
+  color: var(--blue);
+}
+
+/* ── 단어장 공통 ──────────────────────────────────────────────── */
+.vocab__filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -6px 0 16px;
+  color: var(--ink);
+  font-size: 13px;
+}
+.vocab-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 18px;
+  background: var(--surface);
+  text-align: center;
+}
+.vocab-empty__boo {
+  width: 110px;
+  height: auto;
+}
+.vocab-empty b {
+  font-size: 16px;
+}
+.vocab-empty p {
+  margin-bottom: 8px;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+/* ── 배너 (단어장 상단 · 결과) ────────────────────────────────── */
+.vocab-banner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 236px;
+  margin-bottom: 20px;
+  padding: 32px 44px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--navy);
+  color: #fff;
+}
+.vocab-banner__circle {
+  position: absolute;
+  top: -90px;
+  right: -70px;
+  width: 400px;
+  height: 400px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  pointer-events: none;
+}
+.vocab-banner__copy {
+  position: relative;
+  z-index: 1;
+  max-width: 560px;
+}
+.vocab-banner__eyebrow {
+  color: #a9cdf5;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+.vocab-banner h2 {
+  margin: 8px 0 10px;
+  color: #fff;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+.vocab-banner__copy > p:not(.vocab-banner__eyebrow):not(.vocab-score) {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.vocab-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.vocab-banner__cta,
+.vocab-banner__ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition:
+    transform 0.25s var(--ease-out),
+    background 0.25s var(--ease-soft);
+}
+.vocab-banner__cta {
+  background: var(--vocab-cream);
+  color: var(--navy);
+}
+.vocab-banner__cta:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: #fff;
+}
+.vocab-banner__cta:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.vocab-banner__ghost {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+.vocab-banner__ghost:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.vocab-banner__art {
+  position: absolute;
+  right: 48px;
+  bottom: 0;
+  z-index: 1;
+  width: 230px;
+  height: 100%;
+}
+.vocab-banner__art .vocab-bubble {
+  position: absolute;
+  top: 24px;
+  left: 0;
+}
+.vocab-banner__boo {
+  position: absolute;
+  right: 0;
+  bottom: -14px;
+  width: 220px;
+  height: auto;
+  pointer-events: none;
+}
+.vocab-score {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 6px 0 8px;
+}
+.vocab-score__num {
+  font-family: var(--font-serif);
+  font-size: 84px;
+  font-style: italic;
+  line-height: 1;
+}
+.vocab-score__text {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* ── 주차 탭 · 단어 카드 ─────────────────────────────────────── */
+.vocab-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.vocab-tabs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vocab-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+  transition:
+    background 0.2s var(--ease-soft),
+    color 0.2s var(--ease-soft);
+}
+.vocab-tab span {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  opacity: 0.7;
+}
+.vocab-tab:hover {
+  border-color: var(--line-strong);
+}
+.vocab-tab.is-active {
+  border-color: var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+.vocab-tabs__sort {
+  flex-shrink: 0;
+  color: var(--mute);
+  font-size: 11.5px;
+}
+.vocab-grid,
+.vocab-wrong-grid {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vocab-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.vocab-word {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 150px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.vocab-word.is-today {
+  border-color: var(--blue);
+  background: var(--vocab-sky);
+}
+.vocab-word__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 18px;
+}
+.vocab-word__week {
+  color: var(--mute);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+.vocab-word__today {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+.vocab-word__word {
+  margin-top: 2px;
+  color: var(--navy);
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-style: italic;
+  line-height: 1.15;
+}
+.vocab-word__meaning {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+}
+.vocab-word__meaning b {
+  font-weight: 500;
+}
+.vocab-word__meaning span {
+  color: var(--mute);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.vocab-word__foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.vocab-listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--vocab-sky-2);
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 650;
+  transition: filter 0.2s var(--ease-soft);
+}
+.vocab-listen:hover {
+  filter: brightness(0.96);
+}
+.vocab-pill {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 650;
+}
+.vocab-pill--wrong {
+  background: var(--vocab-bad-bg);
+  color: var(--vocab-bad);
+}
+
+/* ── 단어 테스트 ──────────────────────────────────────────────── */
+.vocab-progress {
+  margin-bottom: 16px;
+}
+.vocab-progress__row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.vocab-progress__bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--vocab-sky-2);
+}
+.vocab-progress__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+  transition: width 0.35s var(--ease-out);
+}
+.vocab-question {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #fff;
+}
+.vocab-question__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 32px;
+  background: var(--vocab-sky);
+}
+.vocab-question__eyebrow {
+  color: var(--blue);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 1.6px;
+}
+.vocab-question__ask {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+.vocab-question__meaning {
+  margin: 4px 0;
+  color: var(--navy);
+  font-size: clamp(34px, 5vw, 52px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.vocab-question__meta {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.vocab-question__art {
+  position: relative;
+  flex-shrink: 0;
+  width: 150px;
+  padding-top: 34px;
+}
+.vocab-question__art .vocab-bubble {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.vocab-question__boo {
+  display: block;
+  width: 130px;
+  height: auto;
+  margin-left: auto;
+}
+.vocab-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 20px;
+}
+.vocab-choice {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 84px;
+  padding: 0 20px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--navy);
+  text-align: left;
+  transition:
+    border-color 0.2s var(--ease-soft),
+    background 0.2s var(--ease-soft);
+}
+.vocab-choice:hover:not([aria-disabled='true']) {
+  border-color: var(--blue);
+  background: var(--vocab-sky);
+}
+.vocab-choice[aria-disabled='true'] {
+  cursor: default;
+}
+.vocab-choice__letter {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--vocab-sky);
+  color: var(--blue);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+.vocab-choice__word {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-serif);
+  font-size: 30px;
+  font-style: italic;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.vocab-choice__tag {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.vocab-choice.is-correct {
+  border-color: var(--vocab-ok);
+  background: var(--vocab-ok-bg);
+}
+.vocab-choice.is-correct .vocab-choice__tag,
+.vocab-choice.is-correct .vocab-choice__letter {
+  color: var(--vocab-ok);
+}
+.vocab-choice.is-wrong {
+  border-color: var(--vocab-bad);
+  background: var(--vocab-bad-bg);
+}
+.vocab-choice.is-wrong .vocab-choice__tag,
+.vocab-choice.is-wrong .vocab-choice__letter {
+  color: var(--vocab-bad);
+}
+.vocab-explain {
+  margin: 0 20px 20px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--vocab-ok-bg);
+  color: var(--vocab-ok);
+  font-size: 13px;
+}
+.vocab-explain.is-wrong {
+  background: var(--vocab-sky);
+  color: var(--navy);
+}
+.vocab-explain p {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.vocab-test__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.vocab-test__note {
+  margin-top: 14px;
+  color: var(--mute);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* ── 테스트 결과 ──────────────────────────────────────────────── */
+.vocab-result__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.vocab-result__title span {
+  color: var(--vocab-bad);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+.vocab-wrong-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.vocab-wrong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+}
+.vocab-wrong > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.vocab-round-listen {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--vocab-sky-2);
+  color: var(--blue);
+}
+
+/* ── 반응형 ───────────────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .vocab-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  /* 모바일에서는 사이드바가 가로 메뉴가 되므로 카드는 숨깁니다. */
+  .vocab-card {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .vocab-banner {
+    padding: 26px 24px;
+  }
+  .vocab-banner__art {
+    right: 12px;
+    width: 120px;
+    opacity: 0.9;
+  }
+  .vocab-banner__boo {
+    width: 120px;
+  }
+  .vocab-banner__art .vocab-bubble {
+    display: none;
+  }
+  .vocab-banner__copy {
+    max-width: 62%;
+  }
+}
+@media (max-width: 600px) {
+  .vocab-grid,
+  .vocab-wrong-grid,
+  .vocab-choices {
+    grid-template-columns: 1fr;
+  }
+  .vocab-banner__art {
+    display: none;
+  }
+  .vocab-banner__copy {
+    max-width: none;
+  }
+  .vocab-question__art {
+    display: none;
+  }
+  .vocab-question__head {
+    padding: 20px;
+  }
+  .vocab-tabs {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .vocab-score__num {
+    font-size: 64px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vocab-card,
+  .vocab-progress__bar span {
+    transition: none;
+  }
+}
