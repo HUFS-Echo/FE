@@ -6,7 +6,12 @@ let materials: Material[] = [
   { materialId: 3, fileName: 'Diálogos_A1.pdf', pageCount: 56, usedScopeCount: 0, fileUrl: '/mock/materials/3.pdf', uploadedAt: '2026-11-17T09:00:00' },
 ];
 /** A16 POST /prof/materials — Bearer(교수만), multipart/form-data mock */
-function mockUploadMaterial(file: File) { return mockRequest('A16', () => { if (!file.name.toLowerCase().endsWith('.pdf')) fail(400, 'INVALID_FILE', 'PDF 파일만 올릴 수 있어요.'); const material = { materialId: Date.now(), fileName: file.name, pageCount: 56 }; materials = [material, ...materials]; return material; }, '강의자료를 올렸어요.'); }
+function mockUploadMaterial(file: File) { return mockRequest('A16', async () => { if (!file.name.toLowerCase().endsWith('.pdf')) fail(400, 'INVALID_FILE', 'PDF 파일만 올릴 수 있어요.'); const material = { materialId: Date.now(), fileName: file.name, pageCount: await countPdfPages(file) }; materials = [material, ...materials]; return material; }, '강의자료를 올렸어요.'); }
+/** 데모 모드에서도 올린 PDF의 실제 쪽수를 씁니다(쪽 범위 검사가 맞아야 해서요). 못 읽으면 0으로 두고 범위 검사를 건너뜁니다. */
+async function countPdfPages(file: File): Promise<number> {
+  try { const { PDFDocument } = await import('pdf-lib'); return (await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true })).getPageCount(); }
+  catch { return 0; }
+}
 /** A17 GET /prof/materials — Bearer(교수만) */
 function mockGetMaterials() { return mockRequest<{ materials: Material[] }>('A17', () => ({ materials })); }
 /** A18 DELETE /prof/materials/{materialId} — Bearer(교수만) */

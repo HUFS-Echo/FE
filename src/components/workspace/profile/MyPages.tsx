@@ -134,8 +134,12 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
     } catch (error) { tab?.close(); onToast(error instanceof Error ? error.message : '강의자료를 열지 못했어요.'); }
   }
   async function removeMaterial(materialId: number, fileName: string, used: number) {
-    const warning = used ? `이 자료를 사용하는 범위 ${used}개가 있어요. 그래도 삭제할까요?` : `${fileName}을 삭제할까요?`;
-    if (!window.confirm(warning)) return;
+    // 주차에서 쓰는 중인 자료는 서버가 409로 막아요. 지울 수 있는 것처럼 물어보지 않고 먼저 안내합니다.
+    if (used) {
+      onToast(language === 'en' ? `${used} learning scope(s) use this material. Unlink it from those weeks first.` : `학습 범위 ${used}개에서 사용 중인 자료예요. 먼저 그 주차에서 연결을 떼 주세요.`);
+      return;
+    }
+    if (!window.confirm(`${fileName}을 삭제할까요?`)) return;
     try { await deleteMaterial(materialId); materialsApi.retry(); onToast(t('강의자료를 삭제했어요.')); }
     catch (error) { onToast(error instanceof Error ? error.message : '강의자료를 삭제하지 못했어요.'); }
   }

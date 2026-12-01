@@ -1,7 +1,7 @@
 ﻿import { getDemoState, updateDemoState, type LearningScope as StoredScope } from '../lib/demoStore';
 import { createScopeExercises } from '../config/scopePreview';
 import { DEMO_REFERENCE_DATE, DEMO_WEEK_DATES } from './mockDate';
-import { ApiError, USE_MOCK, fail, fetchFile, fetchRequest, mockRequest } from './client';
+import { ApiError, USE_MOCK, fail, fetchRequest, mockRequest } from './client';
 import { ensureCourseMap, toRealCourseId, toSlotCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import { FORMAT_LABELS, TEMPLATE_FORMATS } from './practiceSets';
@@ -10,7 +10,9 @@ const asApiScope = (scope: StoredScope): LearningScope => ({ scopeId: scope.scop
 const requireScope = (scopeId: number) => { const scope = getDemoState().scopes.find((item) => item.scopeId === scopeId); if (!scope) fail(404, 'SCOPE_NOT_FOUND', '학습 범위를 찾을 수 없어요.'); return scope; };
 /** A19 POST /prof/scopes — Bearer(교수만) */
 function mockCreateScope(input: { courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; questions: Question[]; title?: string }) { return mockRequest<{ scopeId: number; status: ScopeStatus }>('A19', () => {
-  if (input.startPage < 1 || input.endPage < input.startPage) fail(400, 'INVALID_PAGE_RANGE', '쪽 범위를 다시 확인해 주세요.');
+  if (!input.materialId) fail(400, 'INVALID_PAGE_RANGE', '강의자료를 먼저 골라 주세요.');
+  const rangeError = pageRangeError(input.startPage, input.endPage);
+  if (rangeError) fail(400, 'INVALID_PAGE_RANGE', rangeError);
   if (getDemoState().scopes.some((scope) => scope.courseId === input.courseId && scope.sectionId === input.sectionId && scope.week === input.week)) fail(409, 'SCOPE_ALREADY_EXISTS', '이 주차에는 이미 학습 범위가 있어요.');
   const scopeId = Date.now();
   const range = `${input.startPage}–${input.endPage}`;
@@ -52,6 +54,9 @@ function mockPublishScope(scopeId: number) { return mockRequest<{ scopeId: numbe
 /** A24 POST /prof/scopes/ai/exercises — Bearer(교수만) */
 function mockGenerateExercises(input: { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number }) { return mockRequest('A24', () => {
   if (!input.exerciseType) fail(400, 'INVALID_EXERCISE_TYPE', '출제 유형을 선택해 주세요.');
+  if (!input.materialId) fail(400, 'INVALID_INPUT', '학습 범위에 강의자료를 먼저 설정해 주세요.');
+  const rangeError = pageRangeError(input.startPage, input.endPage);
+  if (rangeError) fail(400, 'INVALID_PAGE_RANGE', rangeError);
   const subject = input.courseId === 2 ? '포르투갈어 읽기와 쓰기' as const : input.courseId === 3 ? '포르투갈어 회화' as const : '포르투갈어 문법' as const;
   const exercises = createScopeExercises(subject, input.startPage, input.endPage);
   return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: exercises.slice(0, input.count).map((item) => ({ format: 'MULTIPLE_CHOICE' as Question['format'], sentence: item.prompt, choices: item.options ?? null, answer: item.answer, sourcePage: item.page, explanation: item.explanation })) };
@@ -65,6 +70,35 @@ type ScopeBody = { materialId: number; startPage: number; endPage: number; title
 type ApiQuestion = { questionId?: number; format: string; sentence: string; choices?: string[]; answer: string; sourcePage?: number; explanation?: string };
 export type GenerateExercisesInput = { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number; sectionId?: number; week?: number; title?: string; scopeId?: number };
 export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
+type AiDraftResponse = { status?: string; mode?: string; summary_ko?: string; items?: unknown[]; lessonId?: string; scopeId?: number; missing_templates?: Array<{ template_id?: string; variant?: string }> };
+
+/** 한 주차에 설정할 수 있는 쪽 수 상한. 넘기면 서버가 400 INVALID_PAGE_RANGE를 줍니다. */
+export const MAX_SCOPE_PAGES = 10;
+/** 출제는 평균 20~50초, AI 재시도까지 가면 2분 가까이 걸립니다. */
+export const AI_EXERCISE_TIMEOUT_MS = 150_000;
+/** 주차의 exerciseType ↔ 출제 요청의 mode. 어긋나면 서버가 400을 줍니다. */
+export const EXERCISE_MODES: Record<ExerciseType, string> = { GRAMMAR: 'grammar', READING_WRITING: 'literacy', SPEAKING: 'conversation' };
+/** 쪽 범위 위반 종류. 화면에서 언어별 문구로 바꿔 쓰려고 코드로 돌려줍니다. */
+export type PageRangeIssue = 'BELOW_MIN' | 'REVERSED' | 'TOO_MANY_PAGES' | 'OVER_PAGE_COUNT' | null;
+/** 서버에 보내기 전에 같은 규칙으로 먼저 걸러 줍니다(1 ≤ start ≤ end ≤ pageCount, 최대 10쪽). */
+export function pageRangeIssue(startPage: number, endPage: number, pageCount = 0): PageRangeIssue {
+  if (!Number.isFinite(startPage) || !Number.isFinite(endPage) || startPage < 1) return 'BELOW_MIN';
+  if (startPage > endPage) return 'REVERSED';
+  if (endPage - startPage + 1 > MAX_SCOPE_PAGES) return 'TOO_MANY_PAGES';
+  if (pageCount > 0 && endPage > pageCount) return 'OVER_PAGE_COUNT';
+  return null;
+}
+const RANGE_MESSAGES: Record<Exclude<PageRangeIssue, null>, string> = {
+  BELOW_MIN: '쪽 번호는 1쪽부터 선택할 수 있어요.',
+  REVERSED: '시작 쪽은 끝 쪽보다 클 수 없어요.',
+  TOO_MANY_PAGES: `최대 ${MAX_SCOPE_PAGES}쪽까지 설정할 수 있어요.`,
+  OVER_PAGE_COUNT: '강의자료의 쪽 범위를 다시 확인해 주세요.',
+};
+export function pageRangeError(startPage: number, endPage: number, pageCount = 0): string {
+  const issue = pageRangeIssue(startPage, endPage, pageCount);
+  return issue ? RANGE_MESSAGES[issue] : '';
+}
+const assertPageRange = (startPage: number, endPage: number) => { const error = pageRangeError(startPage, endPage); if (error) fail(400, 'INVALID_PAGE_RANGE', error); };
 
 const textOf = (value: unknown): string => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 type DraftItem = { template_id?: string; student_view?: Record<string, unknown>; grading?: Record<string, unknown> };
@@ -168,27 +202,24 @@ const livePublishScope = async (scopeId: number) => {
   const data = await fetchRequest<{ lessonId?: string; scopeId: number; week?: number; label?: string; status: ScopeStatus }>({ method: 'POST', path: `/prof/scopes/${scopeId}/publish` });
   return { scopeId: data.scopeId ?? scopeId, status: data.status, lessonId: data.lessonId, label: data.label } as { scopeId: number; status: ScopeStatus; opensAt?: string; lessonId?: string; label?: string };
 };
-/** 서버는 "해당 주차의 PDF(80쪽 이하)"를 받으므로, 교재에서 선택한 쪽 범위만 잘라 보냅니다. */
-async function slicePdf(source: Blob, startPage: number, endPage: number): Promise<Blob> {
-  const { PDFDocument } = await import('pdf-lib');
-  const document = await PDFDocument.load(await source.arrayBuffer(), { ignoreEncryption: true });
-  const from = Math.max(1, startPage);
-  const to = Math.min(document.getPageCount(), endPage);
-  if (from > to) throw new ApiError(400, 'INVALID_PAGE_RANGE', '선택한 쪽 범위가 PDF 쪽수를 벗어났어요.');
-  const output = await PDFDocument.create();
-  (await output.copyPages(document, Array.from({ length: to - from + 1 }, (_, index) => from - 1 + index))).forEach((page) => output.addPage(page));
-  return new Blob([await output.save() as BlobPart], { type: 'application/pdf' });
-}
-/** 범위를 임시 저장한 뒤 PDF를 올려 문제를 만들면 서버가 범위에 바로 저장합니다. */
+/**
+ * 출제는 PDF를 보내지 않습니다(2026.12 변경). 교재는 보관함에 한 번만 올리고,
+ * 주차에 materialId·쪽 범위를 저장해 두면 서버가 그 쪽만 읽어서 문제를 만듭니다.
+ */
 async function liveGenerateExercises(input: GenerateExercisesInput) {
   if (!input.exerciseType) fail(400, 'INVALID_EXERCISE_TYPE', '출제 유형을 선택해 주세요.');
+  if (!input.materialId) fail(400, 'INVALID_INPUT', '학습 범위에 강의자료를 먼저 설정해 주세요.');
+  assertPageRange(input.startPage, input.endPage);
   const sectionId = await resolveSectionId(input.courseId, input.sectionId ?? 1);
   const courseId = await toRealCourseId(input.courseId);
   const title = (input.title?.trim() || '임시 저장').slice(0, 80);
+  // 서버는 주차에 저장된 자료·쪽 범위를 읽으므로, 출제 전에 폼의 값을 PUT으로 모두 반영합니다(PUT은 전체 교체).
+  const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title, exerciseType: input.exerciseType };
   let scopeId = input.scopeId;
-  if (!scopeId && input.week) {
+  if (scopeId) {
+    await putScope(scopeId, body);
+  } else if (input.week) {
     const existing = (await rawScopes(courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
-    const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title, exerciseType: input.exerciseType };
     if (existing) {
       scopeId = existing.scopeId;
       if (existing.status === 'DRAFT') await putScope(scopeId, body);
@@ -196,19 +227,23 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
       scopeId = (await fetchRequest<{ scopeId: number }>({ method: 'POST', path: '/prof/scopes', body: { courseId, sectionId, week: input.week, ...body } })).scopeId;
     }
   }
-  if (!scopeId) fail(400, 'INVALID_INPUT', '주차를 선택해 주세요.');
+  if (!scopeId) fail(400, 'INVALID_INPUT', '학습 범위를 먼저 임시 저장해 주세요.');
   const types = await fetchRequest<{ types: Array<{ type: ExerciseType; mode?: string; label: string }> }>({ method: 'GET', path: '/prof/exercise-types', query: { courseId } });
-  const mode = types.types.find((item) => item.type === input.exerciseType)?.mode ?? ({ GRAMMAR: 'grammar', READING_WRITING: 'literacy', SPEAKING: 'conversation' } as const)[input.exerciseType];
-  let file: Awaited<ReturnType<typeof fetchFile>>;
-  try { file = await fetchFile({ method: 'GET', path: `/prof/materials/${input.materialId}/file` }); }
-  // 서버는 PDF 파일이 없는 자료(시드 자료 등)를 404로 줘요. "정보를 찾을 수 없어요"만 보이면 원인을 알기 어려워서 안내를 바꿉니다.
-  catch (error) { if (error instanceof ApiError && error.code === 404) fail(404, 'MATERIAL_FILE_MISSING', '이 강의자료는 서버에 PDF 파일이 없어서 문제를 만들 수 없어요. PDF를 새로 올려 주세요.'); throw error; }
-  const body = new FormData();
-  body.append('pdf', await slicePdf(file.blob, input.startPage, input.endPage), file.fileName ?? 'material.pdf');
+  // mode는 주차의 exerciseType과 맞아야 해요(어긋나면 서버가 400).
+  const mode = types.types.find((item) => item.type === input.exerciseType)?.mode ?? EXERCISE_MODES[input.exerciseType];
   // label은 영역 이름이 아니라 "주차 이름"(최대 80자)입니다.
-    // 명세(11.28): Gemini 호출 실패·API 키 없음은 503 AI_UNAVAILABLE 하나로 오고, 서버 문구가 그대로 전달됩니다.
-  const draft = await fetchRequest<{ status?: string; summary_ko?: string; items?: unknown[]; lessonId?: string; scopeId?: number }>({ method: 'POST', path: '/prof/scopes/ai/exercises', query: { mode, label: title, scopeId }, body });
-  if (draft.status === 'insufficient_source') fail(422, 'INSUFFICIENT_SOURCE', '선택한 쪽 범위에서 문제를 만들 자료가 부족해요. 범위를 넓히거나 다른 쪽을 골라 주세요.');
+  // 평균 20~50초, AI 재시도까지 가면 최대 2분이라 타임아웃을 150초로 둡니다.
+  const draft = await fetchRequest<AiDraftResponse>({
+    method: 'POST',
+    path: '/prof/scopes/ai/exercises',
+    body: new URLSearchParams({ mode, label: title, scopeId: String(scopeId) }),
+    timeoutMs: AI_EXERCISE_TIMEOUT_MS,
+  });
+  // HTTP 200이어도 자료가 부족하면 출제되지 않고 저장도 안 됩니다. status로 분기해야 해요.
+  if (draft.status === 'insufficient_source') {
+    const reason = draft.summary_ko?.trim();
+    fail(422, 'INSUFFICIENT_SOURCE', `${reason ? `${reason} ` : ''}쪽 범위를 넓혀 보세요.`);
+  }
   return { exerciseType: input.exerciseType, scopeTitle: draft.summary_ko ?? title, lessonId: draft.lessonId, scopeId: draft.scopeId ?? scopeId, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: extractQuestions(draft).slice(0, input.count) };
 }
 

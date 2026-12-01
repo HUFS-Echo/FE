@@ -64,8 +64,11 @@ export type FetchRequest = {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   query?: FetchQuery;
+  /** FormData·URLSearchParams는 그대로 보내고(Content-Type은 브라우저/고정값), 나머지는 JSON으로 보냅니다. */
   body?: unknown;
   accessToken?: string;
+  /** 기본 타임아웃 없음. AI 출제처럼 오래 걸리는 요청만 지정합니다(ms). */
+  timeoutMs?: number;
 };
 
 const AUTH_PATHS = ['/auth/login', '/auth/signup', '/auth/refresh'];
@@ -100,19 +103,38 @@ function refreshAccessToken(): Promise<RefreshResult> {
   }
   return refreshing;
 }
+/** 본문을 fetch에 넘길 형태로 바꾸고, 필요한 Content-Type을 돌려줍니다. */
+function encodeBody(body: unknown): { payload: BodyInit; contentType?: string } {
+  if (typeof FormData !== 'undefined' && body instanceof FormData) return { payload: body };
+  // form-urlencoded. 브라우저가 charset을 붙여 주므로 헤더는 직접 지정합니다.
+  if (body instanceof URLSearchParams) return { payload: body.toString(), contentType: 'application/x-www-form-urlencoded' };
+  return { payload: JSON.stringify(body), contentType: 'application/json' };
+}
+/** 오래 걸리는 요청용. AbortSignal.timeout이 없는 환경에서는 수동 타이머로 대신합니다. */
+function timeoutSignal(timeoutMs: number): { signal: AbortSignal; clear: () => void } {
+  if (typeof AbortSignal.timeout === 'function') return { signal: AbortSignal.timeout(timeoutMs), clear: () => {} };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return { signal: controller.signal, clear: () => clearTimeout(timer) };
+}
 async function send(request: FetchRequest, accessToken: string | undefined): Promise<Response> {
-  const isFormData = typeof FormData !== 'undefined' && request.body instanceof FormData;
   const headers: Record<string, string> = { ...getAuthHeaders(accessToken) };
-  if (request.body !== undefined && !isFormData) headers['Content-Type'] = 'application/json';
+  const encoded = request.body === undefined ? null : encodeBody(request.body);
+  if (encoded?.contentType) headers['Content-Type'] = encoded.contentType;
+  const timeout = request.timeoutMs ? timeoutSignal(request.timeoutMs) : null;
   try {
     return await fetch(buildUrl(request.path, request.query), {
       method: request.method,
       headers,
       credentials: 'include',
-      ...(request.body === undefined ? {} : { body: isFormData ? request.body as FormData : JSON.stringify(request.body) }),
+      ...(timeout ? { signal: timeout.signal } : {}),
+      ...(encoded ? { body: encoded.payload } : {}),
     });
   } catch (error) {
+    if (timeout?.signal.aborted) throw new ApiError(0, 'TIMEOUT', '응답이 너무 오래 걸려서 중단했어요. 잠시 후 다시 시도해 주세요.');
     throw new ApiError(0, 'NETWORK_ERROR', error instanceof Error ? error.message : '서버에 연결할 수 없어요.');
+  } finally {
+    timeout?.clear();
   }
 }
 
@@ -130,7 +152,8 @@ async function sendWithRefresh(request: FetchRequest): Promise<Response> {
   let response: Response;
   try { response = await send(request, request.accessToken); }
   catch (error) {
-    if (isAuthPath || !token) throw error;
+    // 타임아웃은 토큰 문제가 아니라서 재발급·재시도를 하지 않습니다(오래 걸리는 요청을 두 번 보내지 않도록).
+    if (isAuthPath || !token || (error instanceof ApiError && error.errorCode === 'TIMEOUT')) throw error;
     const refreshed = await refreshAccessToken();
     if (refreshed.token) return send(request, refreshed.token);
     if (refreshed.rejected) return expire();
