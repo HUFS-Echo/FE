@@ -76,7 +76,11 @@ export function getCorrections(filters: CorrectionFilters = {}) {
         courseId: courseIdBySubject[item.subject],
         courseTitle: item.subject === 'grammar' ? '포르투갈어 문법' : item.subject === 'writing' ? '포르투갈어 읽기와 쓰기' : '포르투갈어 회화',
         repeatCount: item.repeat,
-        reported: Boolean(report),
+        // 목: 틀렸던 문제 정보(B8 프론트 제안 필드)와 "이미 신고함" 예시 상태
+        ...(item.questionType ? { questionType: item.questionType } : {}),
+        ...(item.instruction ? { instruction: item.instruction } : {}),
+        ...(item.prompt ? { prompt: item.prompt } : {}),
+        reported: Boolean(report) || Boolean(item.reported),
       };
     }).filter((item) => (!filters.week || item.week === filters.week) && (!filters.courseId || item.courseId === filters.courseId));
     return { weeks: correctionWeeks, items, nextCursor: null };
@@ -91,7 +95,7 @@ export function reportCorrection(correctionId: number, input: { type: FeedbackRe
     const correction = CORRECTION_HISTORY[correctionId - 1];
     if (!correction) fail(404, 'CORRECTION_NOT_FOUND', '신고할 교정을 찾을 수 없어요.');
     const currentState = getDemoState();
-    if (currentState.feedback.some((report) => report.correctionId === correctionId)) {
+    if (correction.reported || currentState.feedback.some((report) => report.correctionId === correctionId)) {
       fail(409, 'ALREADY_REPORTED', '이미 신고한 교정이에요.');
     }
     const reportId = Math.max(30, ...currentState.feedback.map((report) => report.reportId)) + 1;

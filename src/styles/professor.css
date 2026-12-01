@@ -156,3 +156,40 @@
 .inline-correction--stack{align-items:stretch;flex-direction:column}
 .inline-correction--stack button{align-self:flex-end}
 .inline-correction textarea{display:block;width:100%;min-height:62px;margin-top:4px;padding:8px 10px;border:1px solid #dce4f0;border-radius:9px;color:#13213d;font-size:11px;font-family:inherit;line-height:1.5;resize:vertical}
+
+/* 게시 기간(직접 설정): 기존 page-range-fields 배치를 그대로 씁니다. */
+.scope-period {
+  margin: 8px 0 4px;
+}
+.scope-period__label {
+  margin-bottom: 0;
+}
+.scope-period .page-range-fields .form-label {
+  margin-top: 4px;
+}
+.scope-period .form-label input[type='date']:disabled {
+  background: #f4f6fa;
+  color: #9aa7b8;
+}
+.scope-period__note {
+  display: block;
+  color: #8794a7;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.scope-period__save {
+  margin-top: 8px;
+}
+.scope-period-card {
+  margin-bottom: 12px;
+}
+.scope-period-card .scope-period {
+  margin: 0;
+}
+/* 게시된 범위: 기간 외 입력은 막아 둡니다. */
+.exercise-type-picker__options button:disabled,
+.pdf-file-picker:disabled,
+.exercise-list button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
