@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { buildPracticeSummary, getPracticeSet, submitPracticeSet } from '../../../api/practiceSets';
+import { buildPracticeSummary, getPracticeSet, practiceWeekLabel, submitPracticeSet } from '../../../api/practiceSets';
+import { PracticeLoading, PracticeOpenError } from './PracticeOpenState';
 import type { PracticeSummary as ApiPracticeSummary, Question, SubmitResponse } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import type { SubjectId, SummaryData } from './PracticeSummary';
 import { ChoiceTag, NoAnswer, PracticeReview, buildReviewResult, collectWrongLines, type ReviewResult } from './PracticeReview';
 
-type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string };
+type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string; /** 주차 목록 "복습하기"로 연 주차 복습 문제 */ reviewOpen?: { week?: number } | null };
 type GrammarQuestion = Question & { label: string; instruction: string; prompt: string; type: 'form' | 'fill' | 'correct' | 'choice' | 'rewrite' };
 const DEFAULT_SET_ID = 1;
 const GRAMMAR_TYPES: GrammarQuestion['type'][] = ['form', 'fill', 'correct', 'rewrite', 'choice'];
@@ -59,8 +60,9 @@ export function GrammarAnswer({ question, value, busy = false, onChange, onEnter
   return <div className="grammar-answer"><label htmlFor="grammar-answer-input">{label}</label><div className="grammar-answer__field"><input id="grammar-answer-input" value={value} onChange={(event) => onChange?.(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onEnter?.(); } }} placeholder={inputPlaceholder} disabled={busy} autoComplete="off" autoCapitalize={question.type === 'rewrite' ? 'sentences' : 'none'} spellCheck={false} />{question.type === 'form' && <span className="grammar-answer__suffix">eu +</span>}</div></div>;
 }
 
-export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID }: Props) {
-  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'grammar'), [setId]);
+export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID, reviewOpen = null }: Props) {
+  // "복습하기"로 열면 주차 복습 문제(POST /api/lessons/{lessonId}/review), 아니면 주차·자유 연습 문제를 엽니다.
+  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'grammar', reviewOpen ? { review: true, week: reviewOpen.week } : {}), [setId, Boolean(reviewOpen), reviewOpen?.week]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState<SubmitResponse | null>(null);
@@ -69,10 +71,10 @@ export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   const startedAt = useRef(Date.now());
   const questions = (set?.questions ?? []).map(mapQuestion);
   useEffect(() => { const refresh = () => retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [retry]);
-  if (loading) return <ApiLoadingState label="문법 연습을 불러오는 중…" />;
-  if (error) return <ApiErrorState error={error} onRetry={() => window.dispatchEvent(new Event('hufs-demo-change'))} />;
+  if (loading) return <PracticeLoading subjectLabel="문법" review={Boolean(reviewOpen)} />;
+  if (error) return <PracticeOpenError error={error} onRetry={retry} onBack={onBack} />;
   if (!questions.length) return <ApiEmptyState message="아직 연습 문항이 없어요." />;
-  const weekLabel = set?.week != null ? `${set.week}주차` : '자유 연습';
+  const weekLabel = practiceWeekLabel(set);
   const review = submitted ?? set?.submitted ?? null;
   const total = questions.length;
   const current = questions[Math.min(index, total - 1)];

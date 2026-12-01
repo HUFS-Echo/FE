@@ -59,7 +59,7 @@ function formatFromTemplate(templateId: string | undefined, answerType: Practice
   return subject === 'writing' ? 'REPLY' : subject === 'speaking' ? 'REPLY_LINE' : 'FILL_BLANK';
 }
 
-function toQuestion(item: PracticeItem, index: number, subject: SubjectId, lessonId?: string): Question {
+function toQuestion(item: PracticeItem, index: number, subject: SubjectId, lessonId?: string, attemptId?: string): Question {
   const answerType = item.answerType === 'choice' ? 'CHOICE' as const : item.answerType === 'audio' ? 'AUDIO' as const : 'TEXT' as const;
   const format = formatFromTemplate(item.templateId, item.answerType, subject);
   // 직접 입력 문항에 선택지가 함께 와도(예: 빈칸 힌트) 화면은 입력창을 보여 주므로 선택 문항에서만 선택지를 씁니다.
@@ -90,7 +90,8 @@ function toQuestion(item: PracticeItem, index: number, subject: SubjectId, lesso
     answerType,
     typeLabel: FORMAT_LABELS[format],
     ...(instruction ? { instruction } : {}),
-    audioUrl: item.audioUrl ? item.audioUrl.replace('{lessonId}', lessonId ?? '') : null,
+    // 주차 문제는 /api/audio/lessons/…, 복습 문제는 /api/audio/attempts/{attemptId}/{itemId}로 와요. 자리표시자가 있으면 채웁니다.
+    audioUrl: item.audioUrl ? item.audioUrl.replace('{lessonId}', lessonId ?? '').replace('{attemptId}', attemptId ?? '').replace('{itemId}', item.id) : null,
   };
 }
 
@@ -114,7 +115,7 @@ function toSubmitResponse(questions: Question[], data: AttemptResult, answers: P
 }
 
 function toPracticeSet(data: AttemptPayload, subject: SubjectId, lessonId: string | undefined, week: number | null): PracticeSet {
-  const questions = data.session.items.map((item, index) => toQuestion(item, index, subject, lessonId));
+  const questions = data.session.items.map((item, index) => toQuestion(item, index, subject, lessonId, data.attemptId));
   const result = data.result && Array.isArray(data.result.results) ? data.result : null;
   return { setId: lessonId ?? data.session.id, attemptId: data.attemptId, title: data.session.title, week, mode: data.session.mode, purpose: data.session.purpose, currentIndex: 0, questions, submitted: result ? toSubmitResponse(questions, result) : null };
 }
@@ -139,6 +140,21 @@ async function startAttempt(setId: number | string | undefined, subject: Subject
   return toPracticeSet(data, subject, lessonId, week);
 }
 
+/**
+ * 주차 복습 문제 열기(POST /api/lessons/{lessonId}/review, Body 없음). 응답은 주차 문제와 같은 { attemptId, session, result? }예요.
+ * 처음 열 때는 AI 출제로 수십 초 걸려서 시간 제한을 넉넉히(2분) 둡니다. 학생당 주차마다 한 세트라 다시 열면 같은 세트가 오고,
+ * 제출했으면 result(채점 결과)도 같이 와요. 제출·채점은 주차 문제와 같은 POST /api/attempts/{attemptId}/submit을 씁니다.
+ */
+async function startReview(lessonId: string, subject: SubjectId, week?: number | null): Promise<PracticeSet> {
+  const courseId = getCourseIdFromLegacySubject(subject);
+  const data = await fetchRequest<AttemptPayload>({ method: 'POST', path: `/api/lessons/${encodeURIComponent(lessonId)}/review`, timeoutMs: 120_000 });
+  const reviewWeek = week ?? await findWeek(courseId, lessonId);
+  return { ...toPracticeSet(data, subject, lessonId, reviewWeek), purpose: data.session.purpose ?? 'weekly_review' };
+}
+/** 복습 문제 세트인지(session.purpose가 weekly_review) */
+export const isReviewSet = (set: Pick<PracticeSet, 'purpose'> | null | undefined) => set?.purpose === 'weekly_review';
+/** 화면 위쪽 주차 표시. 복습 세트면 "N주차 복습", 자유 연습이면 "자유 연습" */
+export const practiceWeekLabel = (set: Pick<PracticeSet, 'week' | 'purpose'> | null | undefined) => set?.week != null ? `${set.week}주차${isReviewSet(set) ? ' 복습' : ''}` : isReviewSet(set) ? '주차 복습' : '자유 연습';
 // ───────────────────────── 목(mock) ─────────────────────────
 const mockSourceFor = (setId: number) => setId % 10 === 2 ? WRITING_READING_QUESTIONS : setId % 10 === 3 ? SPEAKING_PRACTICE_QUESTIONS : READING_QUESTIONS;
 function questionsFor(setId: number): Question[] {
@@ -198,15 +214,19 @@ const inflight = new Map<string, Promise<PracticeSet>>();
  * 서버: lessonId(문자열)면 `POST /api/attempts { lessonId }`, 없으면 이번 주 lessonId 또는 자유 연습 `{ mode }`.
  * 이미 제출한 주차는 `submitted`에 채점 결과가 함께 옵니다. 목: 숫자 setId로 기존 데모 문제를 돌려줍니다.
  */
-export function getPracticeSet(setId: number | string | undefined, subject: SubjectId = 'grammar'): Promise<PracticeSet> {
+export type PracticeOpenOptions = { /** 주차 복습 문제로 열기(주차 목록의 "복습하기") */ review?: boolean; /** 복습할 주차(제목 표시용) */ week?: number | null };
+export function getPracticeSet(setId: number | string | undefined, subject: SubjectId = 'grammar', options: PracticeOpenOptions = {}): Promise<PracticeSet> {
   if (USE_MOCK) {
     const mockId = typeof setId === 'number' ? setId : MOCK_DEFAULT_SET[subject];
+    // 목: 복습은 같은 데모 문제를 "N주차 복습"으로 보여 줘요.
+    if (options.review) { const week = options.week ?? WEEK.no; return mockRequest<PracticeSet>('REVIEW', () => ({ setId: mockId, title: `${week}주차 복습`, week, purpose: 'weekly_review', textbook: { materialId: 1, title: 'Português A1', page: 29, pageImageUrl: null }, currentIndex: 0, questions: questionsFor(mockId) })); }
     return mockRequest<PracticeSet>('B3', () => ({ setId: mockId, title: '이번 주 연습', week: WEEK.no, textbook: { materialId: 1, title: 'Português A1', page: 29, pageImageUrl: null }, currentIndex: 0, questions: questionsFor(mockId) }));
   }
-  const key = `${subject}:${typeof setId === 'string' ? setId : ''}`;
+  if (options.review && typeof setId !== 'string') return Promise.reject(new ApiError(409, 'REVIEW_NOT_READY', '이 주차는 복습 문제를 열 수 없어요.'));
+  const key = `${subject}:${options.review ? 'review:' : ''}${typeof setId === 'string' ? setId : ''}`;
   const pending = inflight.get(key);
   if (pending) return pending;
-  const promise = startAttempt(setId, subject).finally(() => { inflight.delete(key); });
+  const promise = (options.review ? startReview(setId as string, subject, options.week) : startAttempt(setId, subject)).finally(() => { inflight.delete(key); });
   inflight.set(key, promise);
   return promise;
 }

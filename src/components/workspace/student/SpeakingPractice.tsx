@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { buildPracticeSummary, fetchQuestionAudio, getPracticeSet, submitPracticeSet } from '../../../api/practiceSets';
+import { buildPracticeSummary, fetchQuestionAudio, getPracticeSet, practiceWeekLabel, submitPracticeSet } from '../../../api/practiceSets';
+import { PracticeLoading, PracticeOpenError } from './PracticeOpenState';
 import type { PracticeSummary as ApiPracticeSummary, Question, SubmitResponse } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import type { SummaryData } from './PracticeSummary';
@@ -7,7 +8,7 @@ import { ChoiceTag, NoAnswer, PracticeReview, buildReviewResult, collectWrongLin
 import './WritingPractice.css';
 import './SpeakingPractice.css';
 
-type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string };
+type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string; /** 주차 목록 "복습하기"로 연 주차 복습 문제 */ reviewOpen?: { week?: number } | null };
 type SpeakingQuestion = Question & { label: string; instruction: string; prompt: string; promptType: 'audio' | 'boo' | 'sentence'; responseType: 'text' | 'recording' | 'choice'; placeholder: string };
 const DEFAULT_SET_ID = 3;
 const WAVEFORM = [8, 14, 22, 14, 30, 17, 9, 22, 34, 21, 13, 25, 15, 8, 17, 28, 19, 10, 24, 14, 8, 17, 12, 7];
@@ -55,8 +56,9 @@ export function SpeakingAnswer({ question, value, busy = false, onChange, record
   return <div className="writing-flow__answer conversation-text-answer"><label htmlFor="conversation-answer">내 답변</label><textarea id="conversation-answer" value={value} onChange={(event) => onChange?.(event.target.value)} placeholder={question.placeholder} autoComplete="off" autoCapitalize="sentences" spellCheck={false} rows={4} /></div>;
 }
 
-export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID }: Props) {
-  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'speaking'), [setId]);
+export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID, reviewOpen = null }: Props) {
+  // "복습하기"로 열면 주차 복습 문제(POST /api/lessons/{lessonId}/review), 아니면 주차·자유 연습 문제를 엽니다.
+  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'speaking', reviewOpen ? { review: true, week: reviewOpen.week } : {}), [setId, Boolean(reviewOpen), reviewOpen?.week]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
   const [recorded, setRecorded] = useState<boolean[]>([]);
@@ -83,10 +85,10 @@ export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_
   useEffect(() => { const refresh = () => retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [retry]);
   useEffect(() => { if (!recording) return; const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000); return () => window.clearInterval(timer); }, [recording]);
   useEffect(() => () => { audioPlayer.current?.pause(); audioUrls.current.forEach((url) => URL.revokeObjectURL(url)); audioUrls.current.clear(); recordingUrls.current.forEach((url) => URL.revokeObjectURL(url)); recordingUrls.current.clear(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); if (playbackFallback.current !== null) window.clearTimeout(playbackFallback.current); mediaRecorder.current?.stop(); mediaStream.current?.getTracks().forEach((track) => track.stop()); }, []);
-  if (loading) return <ApiLoadingState label="회화 연습을 불러오는 중…" />;
-  if (error) return <ApiErrorState error={error} onRetry={() => window.dispatchEvent(new Event('hufs-demo-change'))} />;
+  if (loading) return <PracticeLoading subjectLabel="회화" review={Boolean(reviewOpen)} />;
+  if (error) return <PracticeOpenError error={error} onRetry={retry} onBack={onBack} />;
   if (!questions.length) return <ApiEmptyState message="아직 연습 문항이 없어요." />;
-  const weekLabel = set?.week != null ? `${set.week}주차` : '자유 연습';
+  const weekLabel = practiceWeekLabel(set);
   const review = submitted ?? set?.submitted ?? null;
   const total = questions.length;
   const question = questions[Math.min(index, total - 1)];

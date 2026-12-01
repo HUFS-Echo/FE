@@ -2,7 +2,7 @@ import type { SubjectId } from '../../../config/learning';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import { getCourseIdFromLegacySubject, getCourseWeeks } from '../../../api/studentCourses';
 
-type Props = { subject: SubjectId; onOpen: (subject: SubjectId, lessonId?: string) => void };
+type Props = { subject: SubjectId; onOpen: (subject: SubjectId, lessonId?: string, options?: { review?: boolean; week?: number }) => void };
 
 const subjectLabels: Record<SubjectId, string> = {
   grammar: '포르투갈어 문법',
@@ -54,7 +54,7 @@ export function WeekList({ subject, onOpen }: Props) {
       return <article className={`week-card ${locked ? 'is-locked' : ''} ${active ? 'is-active' : ''}`.trim()} key={week.no}>
         <div className="week-card__top"><span className="week-card__no">{String(week.no).padStart(2, '0')}</span><span className={`week-card__status ${done ? 'is-done' : active ? 'is-active' : ''}`.trim()}>{done ? '완료' : active ? '진행 중' : '미공개'}</span></div>
         <h3>{week.range || '범위 준비 중'}</h3><p>{week.dates}{week.pdf ? ` · ${week.pdf}` : ''}</p>
-        {done ? <><div className="week-card__stats"><span>참여 {week.participation ?? 0}%</span><span>정확도 {week.accuracy ?? 0}%</span></div><button type="button" className="week-card__btn" onClick={() => onOpen(subject, week.lessonId)}>복습하기</button></>
+        {done ? <><div className="week-card__stats"><span>참여 {week.participation ?? 0}%</span><span>정확도 {week.accuracy ?? 0}%</span></div><button type="button" className="week-card__btn" onClick={() => onOpen(subject, week.lessonId, { review: true, week: week.no })}>복습하기</button></>
           : active ? <>{hasStats && <div className="week-card__stats"><span>참여 {week.participation}%</span><span>정확도 {week.accuracy}%</span></div>}<button type="button" className="week-card__btn is-active" onClick={() => onOpen(subject, week.lessonId)}>{started ? '이어서 학습하기' : '학습하기'}</button></>
           : <div className="week-card__locked"><LockIcon /><span>{week.openAt ?? '아직 공개되지 않았어요.'}</span></div>}
       </article>;
