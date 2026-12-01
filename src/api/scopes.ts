@@ -72,26 +72,22 @@ export type GenerateExercisesInput = { courseId: number; materialId: number; sta
 export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
 type AiDraftResponse = { status?: string; mode?: string; summary_ko?: string; items?: unknown[]; lessonId?: string; scopeId?: number; missing_templates?: Array<{ template_id?: string; variant?: string }> };
 
-/** 한 주차에 설정할 수 있는 쪽 수 상한. 넘기면 서버가 400 INVALID_PAGE_RANGE를 줍니다. */
-export const MAX_SCOPE_PAGES = 10;
 /** 출제는 평균 20~50초, AI 재시도까지 가면 2분 가까이 걸립니다. */
 export const AI_EXERCISE_TIMEOUT_MS = 150_000;
 /** 주차의 exerciseType ↔ 출제 요청의 mode. 어긋나면 서버가 400을 줍니다. */
 export const EXERCISE_MODES: Record<ExerciseType, string> = { GRAMMAR: 'grammar', READING_WRITING: 'literacy', SPEAKING: 'conversation' };
 /** 쪽 범위 위반 종류. 화면에서 언어별 문구로 바꿔 쓰려고 코드로 돌려줍니다. */
-export type PageRangeIssue = 'BELOW_MIN' | 'REVERSED' | 'TOO_MANY_PAGES' | 'OVER_PAGE_COUNT' | null;
-/** 서버에 보내기 전에 같은 규칙으로 먼저 걸러 줍니다(1 ≤ start ≤ end ≤ pageCount, 최대 10쪽). */
+export type PageRangeIssue = 'BELOW_MIN' | 'REVERSED' | 'OVER_PAGE_COUNT' | null;
+/** 서버에 보내기 전에 같은 규칙으로 먼저 걸러 줍니다(1 ≤ start ≤ end ≤ pageCount, 쪽 수 제한 없음). */
 export function pageRangeIssue(startPage: number, endPage: number, pageCount = 0): PageRangeIssue {
   if (!Number.isFinite(startPage) || !Number.isFinite(endPage) || startPage < 1) return 'BELOW_MIN';
   if (startPage > endPage) return 'REVERSED';
-  if (endPage - startPage + 1 > MAX_SCOPE_PAGES) return 'TOO_MANY_PAGES';
   if (pageCount > 0 && endPage > pageCount) return 'OVER_PAGE_COUNT';
   return null;
 }
 const RANGE_MESSAGES: Record<Exclude<PageRangeIssue, null>, string> = {
   BELOW_MIN: '쪽 번호는 1쪽부터 선택할 수 있어요.',
   REVERSED: '시작 쪽은 끝 쪽보다 클 수 없어요.',
-  TOO_MANY_PAGES: `최대 ${MAX_SCOPE_PAGES}쪽까지 설정할 수 있어요.`,
   OVER_PAGE_COUNT: '강의자료의 쪽 범위를 다시 확인해 주세요.',
 };
 export function pageRangeError(startPage: number, endPage: number, pageCount = 0): string {
