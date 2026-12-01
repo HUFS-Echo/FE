@@ -9,6 +9,8 @@ export type LearningScope = {
   scopeId: number; courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number;
   startDate: string; endDate: string; pdfPages: string; title: string; exerciseType: ExerciseType; questions: Question[];
   status: ScopeStatus; participants: number | null; accuracy: number | null; updatedAt: string;
+  /** 교수가 게시 기간을 직접 정했는지. 정했으면 예전 데이터 정리 때 기본 주차 날짜로 되돌리지 않습니다. */
+  periodEdited?: boolean;
 };
 export type DemoState = {
   scopes: LearningScope[];
@@ -61,7 +63,7 @@ function migrateScope(value: any, index: number): LearningScope {
   const sectionSize = sectionId === 1 ? 48 : 32;
   const participants = ['DRAFT', 'SCHEDULED', 'LOCKED'].includes(normalizedStatus) ? null : rawParticipants == null ? 0 : rawParticipants > sectionSize ? Math.round(sectionSize * rawParticipants / 100) : rawParticipants;
   const accuracy = ['DRAFT', 'SCHEDULED', 'LOCKED'].includes(normalizedStatus) ? null : value.accuracy == null ? 0 : Number(value.accuracy);
-  return { scopeId, courseId, sectionId, week: Number(value.week) || 1, materialId: Number(value.materialId) || 1, startPage, endPage, startDate: value.startDate ?? '2026-11-17', endDate: value.endDate ?? '2026-11-23', pdfPages: value.pdfPages ?? value.pages ?? `${startPage}–${endPage}`, title: value.title ?? value.topic ?? courseName(courseId), exerciseType: value.exerciseType ?? (courseId === 1 ? 'GRAMMAR' : courseId === 2 ? 'READING_WRITING' : 'SPEAKING'), questions, status: normalizedStatus, participants, accuracy, updatedAt: value.updatedAt ?? '2026-11-17T09:00:00Z' };
+  return { scopeId, courseId, sectionId, week: Number(value.week) || 1, materialId: Number(value.materialId) || 1, startPage, endPage, startDate: value.startDate ?? '2026-11-17', endDate: value.endDate ?? '2026-11-23', pdfPages: value.pdfPages ?? value.pages ?? `${startPage}–${endPage}`, title: value.title ?? value.topic ?? courseName(courseId), exerciseType: value.exerciseType ?? (courseId === 1 ? 'GRAMMAR' : courseId === 2 ? 'READING_WRITING' : 'SPEAKING'), questions, status: normalizedStatus, participants, accuracy, updatedAt: value.updatedAt ?? '2026-11-17T09:00:00Z', ...(value.periodEdited ? { periodEdited: true } : {}) };
 }
 function normalizeScopes(values: any[]): LearningScope[] {
   const scopes = values.map(migrateScope);
@@ -82,7 +84,7 @@ function normalizeScopes(values: any[]): LearningScope[] {
     const isUpcomingDefault = seed.week === 4 || seed.week === 5;
     byCourseSectionWeek.set(key, {
       ...existing,
-      ...(existing.startDate === seed.startDate && existing.endDate === seed.endDate ? {} : { materialId: seed.materialId, startPage: seed.startPage, endPage: seed.endPage, startDate: seed.startDate, endDate: seed.endDate, pdfPages: seed.pdfPages, title: seed.title }),
+      ...(existing.periodEdited || (existing.startDate === seed.startDate && existing.endDate === seed.endDate) ? {} : { materialId: seed.materialId, startPage: seed.startPage, endPage: seed.endPage, startDate: seed.startDate, endDate: seed.endDate, pdfPages: seed.pdfPages, title: seed.title }),
       ...(isUpcomingDefault ? { exerciseType: existing.exerciseType ?? seed.exerciseType, questions: existing.questions.length ? existing.questions : seed.questions } : {}),
     });
   }

@@ -3,6 +3,20 @@ import type { ApiEnvelope } from './types';
 
 /** `VITE_USE_MOCK=false`이면 실제 백엔드를 호출합니다. 그 외에는 기존 목 데이터로 동작합니다. */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+/**
+ * 실서버 모드에서 서버에 닿지 못할 때(네트워크·시간 초과·5xx) 화면이 목 데이터로 대신 보여 주는 중인지.
+ * 지금은 교수 "학습 범위 설정" 화면만 켜고 끕니다(그 화면을 떠나면 꺼요). 켜져 있으면 저장·게시가 실제 서버에 반영되지 않아요.
+ */
+let mockFallback = false;
+export const isMockFallback = () => mockFallback;
+export function setMockFallback(value: boolean) { mockFallback = value; }
+/** 목 모드이거나 목 대체 표시 중이면 true */
+export const isMockActive = () => USE_MOCK || mockFallback;
+/** 서버에 닿지 못한 오류인지(응답 없음·시간 초과·5xx). 401/403/404/409 같은 정상 오류 응답은 false */
+export function isServerUnavailable(error: unknown) {
+  if (!(error instanceof ApiError)) return error instanceof TypeError;
+  return (error.code === 0 && ['NETWORK_ERROR', 'TIMEOUT', 'API_BASE_URL_MISSING'].includes(error.errorCode)) || error.code >= 500;
+}
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 export const MOCK_DELAY_ENABLED = false;
 export const MOCK_FORCE_ERROR = false;

@@ -1,6 +1,6 @@
 import { getDemoState } from '../lib/demoStore';
 import { DEMO_WEEK_DATES } from './mockDate';
-import { USE_MOCK, fail, fetchRequest, mockRequest } from './client';
+import { fail, fetchRequest, mockRequest, isMockActive } from './client';
 import { slotForType, toRealCourseId } from './courseIds';
 import type { ExerciseTypes, ProfCourses } from './types';
 /** A14 GET /prof/courses — Bearer(교수만) */
@@ -30,7 +30,7 @@ function mockExerciseTypes(courseId: number): Promise<ExerciseTypes> { return mo
 }); }
 /** A14 GET /prof/courses — weeks는 학기 전체 주차(1~16)이며 범위가 없는 주차는 status: null */
 export async function getProfessorCourses(): Promise<ProfCourses> {
-  if (USE_MOCK) return mockProfessorCourses();
+  if (isMockActive()) return mockProfessorCourses();
   const data = await fetchRequest<ProfCourses>({ method: 'GET', path: '/prof/courses' });
   // 화면은 과목을 1(문법)·2(읽기와 쓰기)·3(회화)로 부르므로, 서버 id를 과목 종류의 번호로 바꿉니다.
   const slotOf = new Map(data.courses.map((course) => [course.courseId, slotForType(course.type) || course.courseId]));
@@ -48,7 +48,7 @@ export async function getProfessorCourses(): Promise<ProfCourses> {
 }
 /** A15 GET /prof/exercise-types?courseId= */
 export async function getExerciseTypes(courseId: number): Promise<ExerciseTypes> {
-  if (USE_MOCK) return mockExerciseTypes(courseId);
+  if (isMockActive()) return mockExerciseTypes(courseId);
   return fetchRequest<ExerciseTypes>({ method: 'GET', path: '/prof/exercise-types', query: { courseId: await toRealCourseId(courseId) } });
 }
 
@@ -67,7 +67,7 @@ function cachedProfCourses() {
  * 해당 번호의 분반이 없으면 그 과목의 첫 분반을 씁니다.
  */
 export async function resolveSectionId(courseId: number, sectionNumber = 1): Promise<number> {
-  if (USE_MOCK) return sectionNumber;
+  if (isMockActive()) return sectionNumber;
   try {
     const realCourseId = await toRealCourseId(courseId);
     const course = (await cachedProfCourses()).courses.find((item) => item.courseId === realCourseId);

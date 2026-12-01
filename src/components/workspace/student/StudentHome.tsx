@@ -5,7 +5,7 @@ import { WeekList } from './WeekList';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import { getCourseHome, getCourseIdFromLegacySubject } from '../../../api/studentCourses';
 
-type Props = { session: Session; subject: SubjectId; onOpen: (id: SubjectId | 'reading', setId?: number | string) => void };
+type Props = { session: Session; subject: SubjectId; onOpen: (id: SubjectId | 'reading', setId?: number | string, options?: { review?: boolean; week?: number }) => void };
 const courseTone: Record<SubjectId, string> = { grammar: 'blue', writing: 'amber', speaking: 'mint' };
 
 export function StudentHome({ session, subject, onOpen }: Props) {

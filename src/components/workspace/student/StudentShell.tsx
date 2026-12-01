@@ -10,13 +10,20 @@ import { ReadingPractice } from './ReadingPractice';
 import { WritingPractice } from './WritingPractice';
 import { SpeakingPractice } from './SpeakingPractice';
 import { PracticeSummary, type SummaryData } from './PracticeSummary';
-import { CorrectionHistory } from './CorrectionHistory';
+import { CorrectionHistory, type HistoryTab } from './CorrectionHistory';
 import { CustomPractice } from './CustomPractice';
+import { getLastVocabWeek } from '../../../api/vocabulary';
+import { Vocabulary } from './Vocabulary';
+import { VocabularyTest } from './VocabularyTest';
+import { VocabularyResult } from './VocabularyResult';
 import { StudentProfile } from '../profile/MyPages';
-type View = 'home' | 'grammar' | 'writing' | 'speaking' | 'summary' | 'history' | 'me' | 'customPractice';
+type View = 'home' | 'grammar' | 'writing' | 'speaking' | 'summary' | 'history' | 'me' | 'customPractice' | 'vocabulary' | 'vocabTest' | 'vocabResult';
 type Props = { session: Session; path: string; onNavigate: (path: string) => void; onToast: (message: string) => void; onSessionUpdate: (session: Session) => void; onLogout: () => void; onReset: () => void; onReplay: () => void };
 const typeForSubject: Record<SubjectId, 'GRAMMAR' | 'WRITING' | 'SPEAKING'> = { grammar: 'GRAMMAR', writing: 'WRITING', speaking: 'SPEAKING' };
 function viewFromPath(path: string): View {
+  if (path === '/student/vocabulary/test/result') return 'vocabResult';
+  if (path === '/student/vocabulary/test') return 'vocabTest';
+  if (path === '/student/vocabulary' || path === '/student/vocabulary/wrong') return 'vocabulary';
   if (path.startsWith('/student/course/')) return 'home';
   if (path.startsWith('/student/practice/custom')) return 'customPractice';
   if (path.startsWith('/student/practice/')) { const subject = path.split('/')[3]; return subject === 'writing' || subject === 'speaking' ? subject : 'grammar'; }
@@ -32,6 +39,9 @@ function subjectFromPath(path: string): SubjectId | null {
   return subject === 'writing' || subject === 'speaking' ? subject : null;
 }
 function pathForView(view: View, subject: SubjectId, practiceId?: number): string {
+  if (view === 'vocabulary') return '/student/vocabulary';
+  if (view === 'vocabTest') return '/student/vocabulary/test';
+  if (view === 'vocabResult') return '/student/vocabulary/test/result';
   if (view === 'home') return `/student/course/${subject}`;
   if (view === 'customPractice') return practiceId ? `/student/practice/custom/${practiceId}` : '/student/practice/custom';
   if (view === 'grammar' || view === 'writing' || view === 'speaking') return `/student/practice/${view}`;
@@ -43,9 +53,15 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   const [view, setView] = useState<View>(() => viewFromPath(path));
   const [subject, setSubject] = useState<SubjectId>(() => subjectFromPath(path) ?? 'grammar');
   const [summary, setSummary] = useState<SummaryData | null>(() => { try { return JSON.parse(sessionStorage.getItem('hufs-echo.practice-summary.v1') || 'null') as SummaryData | null; } catch { return null; } });
+  // 단어 테스트를 볼 주차(전체면 null). 새로고침해도 풀던 테스트의 주차로 이어집니다.
+  const [vocabWeek, setVocabWeek] = useState<number | null>(() => getLastVocabWeek());
   const [practiceSetId, setPracticeSetId] = useState<number | string | undefined>();
+  /** 주차 목록의 "복습하기"로 연 경우(주차 복습 문제) */
+  const [practiceReview, setPracticeReview] = useState<{ week?: number } | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const customPracticeId = Number(path.split('/')[4]) || undefined;
+  /** 교정 기록에서 마지막으로 고른 주차(맞춤 연습에서 돌아올 때 같은 탭을 보여 주려고 기억해요). */
+  const [historyWeek, setHistoryWeek] = useState<HistoryTab | null>(null);
   useEffect(() => { const refresh = () => coursesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [coursesApi.retry]);
   useEffect(() => {
     const nextView = viewFromPath(path);
@@ -67,28 +83,35 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
     setView(nextView);
   }, [path, summary, onNavigate, customPracticeId, subject, coursesApi.data]);
   useEffect(() => { mainRef.current?.scrollTo({ top: 0, behavior: 'auto' }); }, [view]);
-  const active: StudentNavKey = view === 'home' ? 'home' : view === 'history' || view === 'me' ? view : 'practice';
-  function navigate(nextView: View, nextSubject = subject, setId?: number | string) { if (nextSubject !== subject) setSubject(nextSubject); setPracticeSetId(setId); setView(nextView); onNavigate(pathForView(nextView, nextSubject)); }
-  function openPractice(requestedId: SubjectId | 'reading', setId?: number | string) {
+  const isVocabView = view === 'vocabulary' || view === 'vocabTest' || view === 'vocabResult';
+  const active: StudentNavKey | null = isVocabView ? null : view === 'home' ? 'home' : view === 'history' || view === 'me' ? view : 'practice';
+  function navigate(nextView: View, nextSubject = subject, setId?: number | string, review: { week?: number } | null = null) { if (nextSubject !== subject) setSubject(nextSubject); setPracticeSetId(setId); setPracticeReview(review); setView(nextView); onNavigate(pathForView(nextView, nextSubject)); }
+  function openPractice(requestedId: SubjectId | 'reading', setId?: number | string, options: { review?: boolean; week?: number } = {}) {
     const id: SubjectId = requestedId === 'reading' ? 'grammar' : requestedId;
     const course = coursesApi.data?.courses.find((item) => item.type === typeForSubject[id]);
     if (course && !course.enrolled) { onToast('연결되지 않은 과목이에요. 마이페이지에서 다시 연결해 주세요.'); navigate('home', subject); return; }
-    navigate(id, id, setId);
+    navigate(id, id, setId, options.review ? { week: options.week } : null);
   }
   function handleNavigate(key: StudentNavKey) { if (key === 'practice') navigate(subject, subject); else navigate(key); }
-  function startCustomPractice() { void createCustomPractice(null, 5).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))); }
+  /** 교정 기록의 주차 배너에서 시작: 그 주차에 틀린 문제로 맞춤 연습을 만들고 맞춤 연습 화면으로 갑니다. */
+  function startCustomPractice(week: HistoryTab) { setHistoryWeek(week); void createCustomPractice(null, 10, week).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))).catch((reason: unknown) => onToast(reason instanceof Error ? reason.message : '맞춤 연습을 만들지 못했어요.')); }
+  /** 맞춤 연습에서 교정 기록으로 돌아갈 때 같은 주차 탭이 선택되게 합니다. */
+  function backToHistory(week?: HistoryTab | null) { if (week != null) setHistoryWeek(week); navigate('history'); }
   function complete(data: SummaryData) { setSummary(data); sessionStorage.setItem('hufs-echo.practice-summary.v1', JSON.stringify(data)); navigate('summary', data.subject); }
   // 수강 가능한 과목이 하나도 없으면 포르투갈어 화면 대신 안내만 보여 줍니다(마이페이지는 그대로 사용).
   const noCourses = !!coursesApi.data && !coursesApi.data.courses.some((course) => course.enrolled);
-  return <div className="student-shell"><StudentSidebar subject={subject} active={active} onNavigate={handleNavigate} onSubjectChange={(id) => navigate('home', id)} /><main className="student-main" ref={mainRef}>
+  return <div className="student-shell"><StudentSidebar subject={subject} active={active} onNavigate={handleNavigate} onSubjectChange={(id) => navigate('home', id)} showVocabCard={!noCourses} vocabActive={isVocabView} onOpenVocabulary={() => navigate('vocabulary')} /><main className="student-main" ref={mainRef}>
     {noCourses && view !== 'me' && <ApiEmptyState message="지금 수강할 수 있는 자료가 없습니다." />}
     {!noCourses && view === 'home' && <StudentHome session={session} subject={subject} onOpen={openPractice} />}
-    {!noCourses && view === 'grammar' && <ReadingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
-    {!noCourses && view === 'writing' && <WritingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
-    {!noCourses && view === 'speaking' && <SpeakingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
+    {!noCourses && view === 'grammar' && <ReadingPractice key={`g-${practiceReview ? 'review' : 'lesson'}-${practiceSetId ?? ''}`} setId={practiceSetId} reviewOpen={practiceReview} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
+    {!noCourses && view === 'writing' && <WritingPractice key={`w-${practiceReview ? 'review' : 'lesson'}-${practiceSetId ?? ''}`} setId={practiceSetId} reviewOpen={practiceReview} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
+    {!noCourses && view === 'speaking' && <SpeakingPractice key={`s-${practiceReview ? 'review' : 'lesson'}-${practiceSetId ?? ''}`} setId={practiceSetId} reviewOpen={practiceReview} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
     {!noCourses && view === 'summary' && summary && <PracticeSummary data={summary} onHome={() => navigate('home')} />}
-    {!noCourses && view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={() => navigate('history')} />}
-    {!noCourses && view === 'history' && <CorrectionHistory subject={subject} onCustomPractice={startCustomPractice} onToast={onToast} />}
+    {!noCourses && view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={backToHistory} />}
+    {!noCourses && view === 'vocabulary' && <Vocabulary filter={path === '/student/vocabulary/wrong' ? 'wrong' : 'all'} onOpenTest={(week) => { setVocabWeek(week); navigate('vocabTest'); }} onFilterChange={(filter) => onNavigate(filter === 'wrong' ? '/student/vocabulary/wrong' : '/student/vocabulary')} onToast={onToast} />}
+    {!noCourses && view === 'vocabTest' && <VocabularyTest week={vocabWeek} onQuit={() => navigate('vocabulary')} onFinish={() => navigate('vocabResult')} />}
+    {!noCourses && view === 'vocabResult' && <VocabularyResult onBackToVocabulary={() => navigate('vocabulary')} onRetest={(week) => { setVocabWeek(week); navigate('vocabTest'); }} onToast={onToast} />}
+    {!noCourses && view === 'history' && <CorrectionHistory subject={subject} initialWeek={historyWeek} onWeekChange={setHistoryWeek} onStartPractice={startCustomPractice} onToast={onToast} />}
     {view === 'me' && <StudentProfile session={session} onSessionUpdate={onSessionUpdate} onToast={onToast} onLogout={onLogout} onReset={onReset} onReplay={onReplay} />}
   </main></div>;
 }
