@@ -118,6 +118,7 @@ const english: Record<string, string> = {
   '시작 쪽': 'Start page',
   '끝 쪽': 'End page',
   '게시 기간': 'Publishing period',
+  '지난 분석': 'Previous analysis',
   '문제 미리보기': 'Question preview',
   'AI로 연습을 만들면 학생에게 보이는 모습이 여기에 나와요.': 'Once AI creates the exercises, the student view appears here.',
   '이전': 'Previous',

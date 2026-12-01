@@ -6,7 +6,7 @@ export type AnswerType = 'TEXT' | 'CHOICE' | 'AUDIO';
 export type QuestionFormat = 'FORM_WRITE' | 'FILL_BLANK' | 'FIX_PART' | 'REWRITE' | 'MULTIPLE_CHOICE' | 'FIND_INFO' | 'FIND_PURPOSE' | 'WRITE_REQUIRED' | 'REPLY' | 'LISTEN' | 'REPLY_LINE' | 'SPEAK' | 'READ_ALOUD';
 export type ApiEnvelope<T> = { success: boolean; code: number; message: string; data: T | null; error_code?: string | null };
 export type ApiResult<T> = T;
-export type ApiQuery = { courseId?: number; sectionId?: number; week?: number };
+export type ApiQuery = { courseId?: number; sectionId?: number; week?: number; /** #56 오류 유형 개수(1~20, 기본 10) */ limit?: number };
 export type LoginRequest = { role: Role; emailId: string; password: string };
 export type LoginResponse = { userId: number; role: Role; name: string; accessToken: string };
 export type SignupRequest = { role: Role; name: string; emailId: string; studentId?: string | null; professorId?: string | null; department: string; language?: 'KO' | 'EN'; password: string; passwordConfirm: string };
@@ -58,4 +58,20 @@ export type FeedbackReport = { reportId: number; type: FeedbackReportType; typeL
 export type FeedbackReports = { courseId?: number; sectionId?: number; /** 선택한 주차. 분반에 주차가 하나도 없으면 null */ week?: number | null; /** 탭 건수(status와 상관없이 그 주차 기준) */ counts: { open: number; resolved: number }; reports: FeedbackReport[]; quality: { /** 교정이 없으면 null */ reportRate: number | null; reportCount: number; correctionCount: number; byType: Array<{ type?: string; typeLabel: string; count: number }> } };
 export type Dashboard = { /** 화면에서 과목·분반 선택 상태를 유지하는 용도 */ courseId?: number; sectionId?: number; courseTitle: string; section: string; /** 분반에 주차가 하나도 없으면 week·startDate·endDate가 null */ week: number | null; startDate: string | null; endDate: string | null; studentCount: number; kpi: { activeStudents: number; avgProgress: number | null; avgErrorRate: number | null; openReports: number }; students: Array<{ studentId: number; maskedName: string; maskedStudentNo: string; progress: number; practiceCount: number; errorRate: number | null; mainError: string | null; lastActiveAt: string | null }> };
 export type Insights = { headline: string; body: string; generatedAt: string };
+/** #56 GET /prof/reports/errors — 오류 유형 상세 */
+export type ErrorReport = {
+  courseId: number; courseTitle: string; sectionId: number; section: string;
+  /** 분반에 주차가 없으면 null */ week: number | null; startDate: string | null; endDate: string | null;
+  /** 그 주차에 제출한 학생 수(비율의 분모) */ submittedStudents: number;
+  errors: Array<{ rank: number; errorCode: string; label: string; studentCount: number; /** 제출 학생이 없으면 null */ rate: number | null; count: number; /** 학생 답이 모두 비어 있으면 null */ example: { original: string; corrected: string } | null; moreExamples: string[] }>;
+};
+/** #57 GET /prof/reports/summary — AI 주간 분석 */
+export type WeeklySummary = {
+  courseId: number; sectionId: number; week: number | null;
+  status: 'ready' | 'no_data';
+  /** no_data일 때도 안내 문구가 들어 있어요(교수 언어로 옴). */ headline: string;
+  body: string | null; language: 'KO' | 'EN'; generatedAt: string | null;
+  /** true면 집계가 바뀌었는데 AI를 부르지 못해 지난 요약을 보여 주는 중 */ stale: boolean;
+  basedOn?: { submittedStudents: number; topErrors: Array<{ label: string; studentCount: number; rate: number | null }> };
+};
 export type WeeklyReport = { week: number; startDate: string; endDate: string; errors: Array<{ rank: number; tag: string; studentCount: number; rate: number; example: { original: string; corrected: string }; moreExamples: string[] }> } | null;

@@ -269,3 +269,6 @@
   .scope-editor__head h2 { font-size: 22px; }
   .scope-editor__actions { width: 100%; justify-content: flex-end; }
 }
+
+/* 취약점 리포트: AI 주간 분석이 지난 요약일 때(stale) */
+.report-summary__stale { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fdf1e2; color: #b26a1f; font-family: var(--font-sans, inherit); font-size: 10.5px; font-weight: 700; letter-spacing: 0; text-transform: none; vertical-align: middle; }
