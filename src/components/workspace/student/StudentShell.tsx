@@ -12,7 +12,7 @@ import { SpeakingPractice } from './SpeakingPractice';
 import { PracticeSummary, type SummaryData } from './PracticeSummary';
 import { CorrectionHistory } from './CorrectionHistory';
 import { CustomPractice } from './CustomPractice';
-import { getVocabProgress } from '../../../api/vocabulary';
+import { getLastVocabWeek } from '../../../api/vocabulary';
 import { Vocabulary } from './Vocabulary';
 import { VocabularyTest } from './VocabularyTest';
 import { VocabularyResult } from './VocabularyResult';
@@ -54,7 +54,7 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   const [subject, setSubject] = useState<SubjectId>(() => subjectFromPath(path) ?? 'grammar');
   const [summary, setSummary] = useState<SummaryData | null>(() => { try { return JSON.parse(sessionStorage.getItem('hufs-echo.practice-summary.v1') || 'null') as SummaryData | null; } catch { return null; } });
   // 단어 테스트를 볼 주차(전체면 null). 새로고침해도 풀던 테스트의 주차로 이어집니다.
-  const [vocabWeek, setVocabWeek] = useState<number | null>(() => getVocabProgress()?.week ?? null);
+  const [vocabWeek, setVocabWeek] = useState<number | null>(() => getLastVocabWeek());
   const [practiceSetId, setPracticeSetId] = useState<number | string | undefined>();
   const mainRef = useRef<HTMLElement>(null);
   const customPracticeId = Number(path.split('/')[4]) || undefined;

@@ -15,13 +15,13 @@ export function VocabularyTest({ week, onQuit, onFinish }: Props) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  // 풀던 테스트가 있으면 이어서 풀고, 없으면 새 테스트를 받습니다(서버가 부를 때마다 새로 섞어 줍니다).
+  // 이 주차에 풀던 테스트가 있으면 이어서 풀고, 없으면 새 테스트를 받습니다(서버가 부를 때마다 새로 섞어 줍니다).
   useEffect(() => {
     let active = true;
     setError(null);
     (async () => {
-      const saved = getVocabProgress();
-      // 풀던 테스트가 남아 있으면 어느 주차 탭에서 들어왔든 그대로 이어서 풉니다(결과를 저장하면 기록이 지워집니다).
+      const saved = getVocabProgress(week);
+      // 같은 주차(전체 포함)에 풀던 테스트가 남아 있으면 이어서 풉니다. 다른 주차는 각자 따로 시작하고 이어 풉니다(결과를 저장하면 그 주차 기록만 지워집니다).
       let next: VocabProgress | null = saved && saved.questions.length > 0 ? saved : null;
       if (!next) {
         const created = await createVocabTest(week);
@@ -59,7 +59,7 @@ export function VocabularyTest({ week, onQuit, onFinish }: Props) {
     try {
       const result = await submitVocabResult({ week: current.week, wrong, correctWordIds });
       saveStoredVocabResult({ week: current.week, result, wrongIds: wrong.map((item) => item.wordId) });
-      clearVocabProgress();
+      clearVocabProgress(current.week);
       onFinish();
     } catch (reason) {
       setSaveError(reason instanceof ApiError || reason instanceof Error ? reason.message : '결과를 저장하지 못했어요.');
