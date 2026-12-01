@@ -58,6 +58,10 @@ export function useVocabAudio(onToast: (message: string) => void) {
   return { loadingId, play };
 }
 
+/** 말풍선. 긴 단어(예: abacaxi(B) / ananás(P))는 말줄임표로 줄여 보여 줍니다. */
+export function Bubble({ text, className = '' }: { text: string; className?: string }) {
+  return <span className={`vocab-bubble ${className}`.trim()} title={text}><span className="vocab-bubble__text">{text}</span></span>;
+}
 export function ArrowRightIcon() {
   return <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }

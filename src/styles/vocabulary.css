@@ -747,3 +747,16 @@
   font-weight: 700;
   line-height: 1;
 }
+
+/* 말풍선 안 글자: 긴 단어는 말줄임표 */
+.vocab-bubble__text {
+  display: block;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vocab-card__bubble .vocab-bubble__text {
+  max-width: 88px;
+}
+

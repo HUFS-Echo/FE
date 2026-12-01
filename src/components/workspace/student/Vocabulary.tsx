@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import { getTodayVocab, getVocabMistakes, getVocabulary, type VocabList, type VocabMistakes } from '../../../api/vocabulary';
-import { ArrowRightIcon, Boo, SpeakerIcon, myAnswerLabel, useVocabAudio } from './VocabularyParts';
+import { ArrowRightIcon, Boo, Bubble, SpeakerIcon, myAnswerLabel, useVocabAudio } from './VocabularyParts';
 
 type Props = {
   /** 'wrong'이면 틀렸던 단어만 보여 줍니다. */
@@ -64,7 +64,7 @@ export function Vocabulary({ filter, onOpenTest, onFilterChange, onToast }: Prop
           <p>수업과 교정에서 만난 단어로 짧은 테스트를 볼 수 있어요.</p>
           <button type="button" className="vocab-banner__cta" onClick={() => onOpenTest(week)}>단어 테스트 보러가기<ArrowRightIcon /></button>
         </div>
-        <div className="vocab-banner__art" aria-hidden="true"><span className="vocab-bubble">Olá!</span><Boo className="vocab-banner__boo" /></div>
+        <div className="vocab-banner__art" aria-hidden="true"><Bubble text={todayApi.data?.word ?? 'Olá!'} /><Boo className="vocab-banner__boo" /></div>
       </div>}
 
       <div className="vocab-tabs">

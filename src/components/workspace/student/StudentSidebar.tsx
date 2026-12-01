@@ -4,7 +4,8 @@ import { getCorrections } from '../../../api/corrections';
 import { getCourseIdFromLegacySubject } from '../../../api/studentCourses';
 import { useApi } from '../../../api/useApi';
 import { StudentCoursePicker } from './StudentCoursePicker';
-import { Boo } from './VocabularyParts';
+import { getTodayVocab } from '../../../api/vocabulary';
+import { Boo, Bubble } from './VocabularyParts';
 
 export type StudentNavKey = 'home' | 'practice' | 'history' | 'me';
 type Props = { subject: SubjectId; /** 단어장 화면에서는 메뉴가 선택되지 않도록 null */ active: StudentNavKey | null; onNavigate: (key: StudentNavKey) => void; onSubjectChange: (id: SubjectId) => void; vocabActive?: boolean; showVocabCard?: boolean; onOpenVocabulary?: () => void };
@@ -30,8 +31,10 @@ export function StudentSidebar({ subject, active, onNavigate, onSubjectChange, v
 
 /** 사이드바 맨 아래 "오늘의 단어" 카드. 카드 전체가 단어장으로 가는 버튼입니다. */
 function VocabularyCard({ active, onOpen }: { active: boolean; onOpen: () => void }) {
+  // GET /student/vocab/today: 서울 날짜 기준 하루 한 단어(모든 학생 같은 단어). 불러오지 못하면 기본 인사말을 보여 줍니다.
+  const today = useApi(() => getTodayVocab().catch(() => null), []);
   return <button type="button" className={`vocab-card${active ? ' is-active' : ''}`} aria-label="단어장 열기" aria-current={active ? 'page' : undefined} onClick={onOpen}>
-    <span className="vocab-card__art"><span className="vocab-card__eyebrow">TODAY'S WORD</span><span className="vocab-bubble vocab-card__bubble">Olá!</span><Boo className="vocab-card__boo" /></span>
+    <span className="vocab-card__art"><span className="vocab-card__eyebrow">TODAY'S WORD</span><Bubble className="vocab-card__bubble" text={today.data?.word ?? 'Olá!'} /><Boo className="vocab-card__boo" /></span>
     <span className="vocab-card__body">오늘 단어<br />외워볼까요?</span>
     <span className="vocab-card__bar">{active ? '단어장 보는 중' : '단어장 보기 →'}</span>
   </button>;
