@@ -121,18 +121,32 @@ function ProfessorLanguagePicker({ language, label, onChange }: {
 export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout, onToast, onReset, onReplay }: Props) {
   const [filters, setFilters] = useState<ProfFilters>(initialFilters);
   const [professorLanguage, setProfessorLanguage] = useState<ProfessorLanguage>(initialProfessorLanguage);
+  const [serverTextVersion, setServerTextVersion] = useState(0);
   const isStudent = session.role === 'STUDENT';
-  /** 화면 언어를 바꾸면 서버에도 저장하고(PATCH /users/me { language }), 에러 문구 언어가 담긴 토큰을 다시 받습니다(POST /auth/refresh). */
+  /**
+   * 화면 언어를 바꾸면 서버에도 저장하고(PATCH /users/me { language }), 서버 텍스트 언어가 담긴 토큰을 다시 받습니다(POST /auth/refresh).
+   * 사전으로 번역하는 고정 문구는 바로 바뀌지만, 서버가 내려 준 텍스트는 이미 받아 둔 응답에 남아 있어요.
+   * 그래서 새 토큰을 받은 뒤 `serverTextVersion`을 올려 서버 텍스트를 쓰는 화면만 재조회하게 합니다.
+   * 저장·재발급이 실패하면 올리지 않습니다. 예전 토큰으로 다시 받아도 언어가 그대로라 의미가 없어요.
+   */
   const changeProfessorLanguage = (next: ProfessorLanguage) => {
     setProfessorLanguage(next);
     if (USE_MOCK) return;
-    void updateMe({ language: next === 'en' ? 'EN' : 'KO' }).then(() => refreshToken()).catch(() => undefined);
+    void (async () => {
+      try {
+        await updateMe({ language: next === 'en' ? 'EN' : 'KO' });
+        await refreshToken();
+        setServerTextVersion((version) => version + 1);
+      } catch {
+        // 언어 저장 실패. 화면 언어는 이 세션에서 그대로 쓰고, 서버 텍스트는 재조회하지 않습니다.
+      }
+    })();
   };
   // 수강 가능한 과목이 하나도 없는 학생(포르투갈어과가 아닌 계정 등)에게는 포르투갈어 표시를 숨깁니다.
   const studentCoursesApi = useApi(() => isStudent ? getStudentCourses() : Promise.resolve(null), [session.email, isStudent]);
   const noStudentCourses = isStudent && !!studentCoursesApi.data && !studentCoursesApi.data.courses.some((course) => course.enrolled);
   useEffect(() => { const refresh = () => studentCoursesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [studentCoursesApi.retry]);
-  const professorCoursesApi = useApi<ProfCourses>(() => isStudent ? Promise.resolve({ courses: [], current: { courseId: 1, sectionId: 1, week: 3 } }) : getProfessorCourses(), [session.email, isStudent]);
+  const professorCoursesApi = useApi<ProfCourses>(() => isStudent ? Promise.resolve({ courses: [], current: { courseId: 1, sectionId: 1, week: 3 } }) : getProfessorCourses(), [session.email, isStudent, serverTextVersion]);
   const displayLanguage: ProfessorLanguage = isStudent ? 'ko' : professorLanguage;
   const t = (text: string) => translateProfessorText(displayLanguage, text);
 
@@ -145,13 +159,15 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
 
   useEffect(() => {
     if (isStudent || !path.startsWith('/prof')) return;
-    if (!professorCoursesApi.data && !professorCoursesApi.error) return;
+    // 과목 목록을 못 받았을 때는 저장하지 않습니다. 자리값(1주차)이 URL·localStorage에 굳으면
+    // 아래 `current` 반영 effect가 쿼리를 보고 건너뛰어서, 서버가 복구된 뒤에도 그 값이 남아요.
+    if (!professorCoursesApi.data) return;
     localStorage.setItem('hufs-echo.prof-filters.v1', JSON.stringify(filters));
     const params = new URLSearchParams(window.location.search);
     const courseId = filters.course === 'grammar' ? 1 : filters.course === 'writing' ? 2 : 3;
     params.set('courseId', String(courseId)); params.set('sectionId', filters.section === '01' ? '1' : '2'); params.set('week', String(filters.week));
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
-  }, [filters, isStudent, path, professorCoursesApi.data, professorCoursesApi.error]);
+  }, [filters, isStudent, path, professorCoursesApi.data]);
 
   useEffect(() => {
     if (isStudent || !path.startsWith('/prof')) return;
@@ -192,8 +208,9 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
   }, [professorCoursesApi.retry]);
 
   return (
-    <ProfessorLanguageContext.Provider value={{ language: displayLanguage, setLanguage: setProfessorLanguage, t }}>
-      <ProfFilterProvider value={{ filters, setFilters }}>
+    <ProfessorLanguageContext.Provider value={{ language: displayLanguage, setLanguage: setProfessorLanguage, t, serverTextVersion }}>
+      {/* 서버가 아직 과목 제목을 한국어로만 주는 동안에도 영어 화면이 유지되도록 사전을 한 번 거칩니다. */}
+      <ProfFilterProvider value={{ filters, setFilters, courseTitle: t(selectedCourse?.title ?? '') }}>
         <div className="workspace" data-role={session.role}>
           <header className="workspace__head">
             <div className="workspace__brand">

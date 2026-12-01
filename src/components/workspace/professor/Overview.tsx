@@ -10,12 +10,12 @@ const subjectNames: Record<ProfFilters['course'], string> = { writing: '포르�
 const weekDates: Record<number, string> = { 1: '11.03–11.09', 2: '11.10–11.16', 3: '11.17–11.23', 4: '11.24–11.30', 5: '12.01–12.07' };
 const lastActivity = (value: string, language: string) => { const date = new Date(value); if (Number.isNaN(date.getTime())) return value; const time = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`; const now = new Date(); const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(); const diff = Math.round((today - day) / 86400000); if (language === 'en') return diff === 0 ? `Today ${time}` : diff === 1 ? `Yesterday ${time}` : `${String(date.getMonth()+1).padStart(2,'0')}.${String(date.getDate()).padStart(2,'0')}`; return diff === 0 ? `오늘 ${time}` : diff === 1 ? `어제 ${time}` : `${String(date.getMonth()+1).padStart(2,'0')}.${String(date.getDate()).padStart(2,'0')}`; };
 export function Overview({ onNavigate }: Props) {
-  const { filters } = useProfFilters(); const { t, language } = useProfessorLanguage();
+  const { filters, courseTitle } = useProfFilters(); const { t, language, serverTextVersion } = useProfessorLanguage();
   const courseId = courseIdForFilter[filters.course]; const sectionId = Number(filters.section);
-  const dashboardApi = useApi(() => getDashboard({ courseId, sectionId, week: filters.week }), [courseId, sectionId, filters.week]);
-  const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week, status: 'OPEN' }), [courseId, sectionId, filters.week]);
+  const dashboardApi = useApi(() => getDashboard({ courseId, sectionId, week: filters.week }), [courseId, sectionId, filters.week, serverTextVersion]);
+  const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week, status: 'OPEN' }), [courseId, sectionId, filters.week, serverTextVersion]);
   const dashboard = dashboardApi.data; const sectionSize = dashboard?.studentCount ?? 0;
-  const subject = t(dashboard?.courseTitle ?? subjectNames[filters.course]); const sectionLabel = t(filters.section === '01' ? '01분반' : '02분반');
+  const subject = t(dashboard?.courseTitle ?? '') || courseTitle || t(subjectNames[filters.course]); const sectionLabel = t(filters.section === '01' ? '01분반' : '02분반');
   // 서버가 정해 준 주차(쿼리를 생략하면 이번 주)를 우선 보여 줍니다.
   const shownWeek = dashboard?.week ?? filters.week;
   const weekLabel = language === 'en' ? `Week ${shownWeek}` : `${shownWeek}주차`;

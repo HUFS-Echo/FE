@@ -8,10 +8,10 @@ import { getFeedbackResolutionLabel } from '../../../lib/statusLabels';
 type Props = { onToast: (message: string) => void };
 const courseIdForFilter = { grammar: 1, writing: 2, speaking: 3 } as const;
 export function FeedbackInbox({ onToast }: Props) {
-  const { filters } = useProfFilters(); const { t, language } = useProfessorLanguage();
+  const { filters, courseTitle } = useProfFilters(); const { t, language, serverTextVersion } = useProfessorLanguage();
   const courseId = courseIdForFilter[filters.course]; const sectionId = Number(filters.section);
-  const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week }), [courseId, sectionId, filters.week]);
-  const subjectLabel = t({ grammar: '포르투갈어 문법', writing: '포르투갈어 읽기와 쓰기', speaking: '포르투갈어 회화' }[filters.course]);
+  const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week }), [courseId, sectionId, filters.week, serverTextVersion]);
+  const subjectLabel = courseTitle || t({ grammar: '포르투갈어 문법', writing: '포르투갈어 읽기와 쓰기', speaking: '포르투갈어 회화' }[filters.course]);
   const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
   const [tab, setTab] = useState<'open' | 'resolved'>('open'); const [correcting, setCorrecting] = useState<number | null>(null); const [answer, setAnswer] = useState(''); const [explanation, setExplanation] = useState(''); const [undo, setUndo] = useState<number | null>(null);
   const response = feedbackApi.data;
