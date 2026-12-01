@@ -24,7 +24,8 @@ function fillGrammarSentence(prompt: string, answer: string, completeAnswer: str
   return answer.trim() || completeAnswer;
 }
 function toSummary(subject: SubjectId, title: string, message: string, weekLabel: string, questions: GrammarQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary): SummaryData {
-  const corrections = b6.results.filter((result) => !result.correct && !result.unassessed).map((result) => {
+  // 서버가 이번 제출의 교정 목록을 주면 그대로 쓰고(오답만 저장됨), 목 데이터에는 없어서 아래 방식으로 문장을 만듭니다.
+  const corrections = b6.corrections ? b6.corrections.map(({ original, corrected }) => ({ original, corrected })) : b6.results.filter((result) => !result.correct && !result.unassessed).map((result) => {
     const question = questions.find((item) => item.questionId === result.questionId);
     const prompt = question?.prompt ?? question?.sentence ?? '';
     const completeAnswer = question?.answer ?? result.answer;

@@ -284,11 +284,11 @@ A14 weeks에 범위가 없는 주차의 status 값 미정 (프론트는 null →
 ### 46. null 값
 서버가 `null`로 주는 값을 화면 표시용으로 바꿨습니다: 반 현황의 진행률·오답률·주요 오류·최근 활동은 `-`, 교정 기록과 신고의 `week` null은 "자유 연습", 신고의 쪽수 null은 쪽수 생략, 공개 전 주차의 제목 null은 "범위 준비 중".
 
-### 47. 로그인 유지
-- **서버:** refresh 쿠키가 `SameSite=Lax`이고 `Secure`가 없습니다.
-- **현재:** 프론트는 401이면 `POST /auth/refresh`로 재발급하고 재시도하지만, 도메인이 다르면(`localhost`, `vercel.app`) 쿠키가 전송되지 않아 1시간 뒤 로그아웃됩니다.
-- **결정 질문:** 배포 시 `SameSite=None; Secure`로 바꿀 수 있나요?
-
+### 47. 로그인 유지 — A3 `POST /auth/refresh`
+- **서버:** refresh 쿠키가 `SameSite=Lax`이고 `Secure`가 없습니다(`Path=/auth`, HttpOnly, 14일). 재발급할 때마다 refresh 토큰이 새로 바뀌고 이전 토큰은 무효입니다(실서버에서 확인: 재사용 시 401 `UNAUTHORIZED`).
+- **문제:** 프론트(`localhost`, `vercel.app`)와 백엔드(`sslip.io`)는 서로 다른 사이트라서, `Lax` 쿠키는 브라우저가 저장하지도 보내지도 않습니다. 그대로면 access 토큰(1시간)이 만료될 때 재발급이 실패해서 로그인 화면으로 돌아갑니다.
+- **프론트 처리(반영 완료):** 401이면 `POST /auth/refresh`로 재발급해 원래 요청을 한 번 재시도하고, 재발급도 거절되면 로그인 화면으로 보냅니다. 여러 요청이 동시에 401이어도 재발급은 한 번만 보냅니다. 쿠키 문제는 **`/auth/*` 요청만 프론트와 같은 주소로 보내고 개발 서버(`vite.config.ts`)·Vercel(`vercel.json`)이 백엔드로 중계**하는 방식으로 풀었습니다. 이러면 쿠키가 프론트 주소의 쿠키가 되어 `Lax`여도 동작합니다. 켜는 방법은 환경 변수 `VITE_AUTH_SAME_ORIGIN=true`입니다.
+- **백엔드 요청(필수 아님):** 중계를 쓰면 쿠키 설정을 바꾸지 않아도 됩니다. 다만 아래를 부탁드려요. (1) 인증 실패(401·403) 응답에도 CORS 헤더가 붙게 해 주세요. 지금은 브라우저가 401을 읽지 못해서 "네트워크 오류"로 보입니다. (2) 중계 없이 쓰려면(주소를 하나로 합치기 어려울 때) refresh 쿠키를 `SameSite=None; Secure`로 바꿔 주세요.
 ### 48. 아직 백엔드에 없어서 mock으로 남긴 것
 - 맞춤 연습(`/student/custom-practice`): 백엔드 개발 전입니다.
 - 과목 나가기 후 다시 연결하는 API가 없습니다.
@@ -304,3 +304,28 @@ A14 weeks에 범위가 없는 주차의 status 값 미정 (프론트는 null →
 - **명세:** `GET /prof/courses`의 `current`는 하나(첫 과목·첫 분반·이번 주차)입니다.
 - **현상:** 과목마다 학습 범위가 만들어진 주차가 달라서(예: 문법은 1~6주차, 읽기와 쓰기·회화는 3주차만), 하나뿐인 `current.week`를 다른 과목에 그대로 쓰면 그 과목에 없는 주차가 됩니다.
 - **결정 질문:** 과목별 현재 주차(`courses[].currentWeek` 등)를 내려 줄 수 있나요? 분반마다 주차가 다를 수 있다면 분반별로도 필요한가요?
+
+### 51. 범위 저장과 문제 수정 — A21·A22 (명세 11.28 변경, 서버 미반영)
+- **명세(11.28):** 범위 수정(`PUT /prof/scopes/{id}`)과 생성(`POST`)이 `questions` 배열을 통째로 받아 문제 수정·삭제를 저장하고, 상세(`GET /prof/scopes/{id}`)가 `questions`를 함께 내려줍니다. 게시된 범위(SCHEDULED·IN_PROGRESS)도 수정할 수 있고 종료(DONE)된 범위만 409입니다. 새 문항은 `questionId` 없이 보내고 빠진 문항은 삭제로 봅니다.
+- **프론트(반영 완료):** `PUT`·`POST`에 `questions`를 명세대로 보냅니다. 서버가 상세로 내려준 문항만 `questionId`를 유지하고, 새 문항은 `questionId` 없이 보내며, 문항을 지우면 배열에서 빠집니다. 상세는 응답에 `questions`가 있으면 그대로 쓰고 없으면 `GET /prof/scopes/{id}/ai/exercises`로 가져옵니다.
+- **서버 현재(미반영):** 모르는 필드(`questions`)는 무시하고(실서버에서 확인), 상세에 `questions`가 없습니다. 문제는 `POST /prof/scopes/ai/exercises`가 범위에 바로 저장합니다. DRAFT가 아니면 수정이 모두 `SCOPE_NOT_DRAFT`(409)로 막힙니다. 그래서 서버가 반영하기 전까지 화면에서 고친 문제는 저장되지 않습니다(44번과 같은 문제).
+- **결정 질문:** 서버 반영 일정과, 게시된 범위 수정을 DONE 전까지 허용하는지 확인 부탁드려요. 반영되면 프론트 추가 수정은 필요 없을 것으로 봅니다.
+### 52. 강의자료 PDF 파일 — A18 보기
+- **서버:** 시드 자료(`Português_A1_2026.pdf`)는 `fileUrl`이 null이고, `GET /prof/materials/{id}/file`이 404 "요청한 정보를 찾을 수 없어요."를 줍니다.
+- **프론트(반영 완료):** 교수 마이페이지 강의자료 보관함에서 `fileUrl`이 있는 자료에 "보기" 버튼이 나옵니다. Bearer가 필요해서 `fetch`로 받아 Blob URL로 새 탭에 엽니다(`getMaterialFileUrl`). 파일이 없는 자료는 버튼을 숨기고, 열려다 404이면 "이 강의자료는 서버에 PDF 파일이 없어요. PDF를 새로 올려 주세요."를 보여 줍니다. AI 문제 생성은 같은 API로 받은 PDF에서 선택한 쪽만 잘라 보냅니다. 범위 설정 화면의 PDF 뷰어(쪽 이동)는 만들지 않았습니다.
+- **결정 질문:** 범위 설정에 PDF 뷰어를 넣을지, 시드 자료에도 파일을 넣어 줄 수 있는지.
+
+### 53. 풀이 결과와 교정 목록 — B5 `POST /api/attempts/{id}/submit` (명세 11.29)
+- **서버:** 제출 응답에 `modelAnswer`·`explanation`·`correctionId`·`answerText`·`transcript`가 있고, `data.corrections`(이번 제출의 교정 목록)와 서버가 계산한 `elapsedSeconds`가 있습니다. 이미 제출한 주차를 다시 열면 같은 모양의 `result`가 시작 응답에 같이 옵니다.
+- **프론트(반영 완료):** 정답·해설은 `modelAnswer`·`explanation`, 내가 쓴 답은 `answerText`(객관식은 보기 문장)·`transcript`(녹음을 글로 바꾼 것)를 씁니다. 학습 완료 화면의 "오늘 고친 문장"은 서버의 `corrections`를 그대로 보여 줍니다(문법). 읽기와 쓰기·회화는 제목이 "학습 마무리"인 같은 카드에 교정이 있으면 목록으로, 없으면 안내 문구로 보여 줍니다. 연습 시간은 서버의 `elapsedSeconds`이고 클라이언트 시간은 보내지 않습니다. 텍스트 답 2000자, 녹음 3MB는 보내기 전에 안내합니다. 오류(400 `INVALID_AUDIO`, 409 `GRADING_IN_PROGRESS`, 413, 503 `AI_UNAVAILABLE`)는 서버 코드와 문구 그대로 전달하고 화면에는 "다시 시도" 안내가 나옵니다.
+- **결정 질문:** 읽기와 쓰기·회화의 학습 완료 화면에도 "오늘 고친 문장" 목록을 보여 줘도 되나요? 지금은 서버에 교정이 있을 때만 같은 카드에 나옵니다.
+
+### 54. 주차 문제 목록·자유 연습 보기 — B2 `GET /api/lessons`, `GET /api/practice/{mode}`
+- **서버:** `GET /api/lessons?sectionId=`는 수강 분반의 풀 수 있는 주차 문제 목록(수강하지 않는 분반은 404), `GET /api/practice/{mode}`는 자유 연습 문제 보기(지원하지 않는 mode는 400)입니다.
+- **프론트:** API 함수 `getWeeklyLessons(sectionId)`, `getPracticeView(mode)`를 만들어 두었지만 화면은 부르지 않습니다. 학생 홈(`practice.lessonId`)과 주차 목록(`weeks[].lessonId`)이 `lessonId`를 이미 주고, 자유 연습은 `POST /api/attempts { mode, courseId }`가 문제까지 내려주기 때문입니다. 학생용 과목 응답에는 `sectionId`도 없습니다.
+
+### 55. 교정 기록·신고·반 현황·다음 수업 설명 (명세 11.28)
+- **교정 기록 `GET /student/corrections`:** 과목 화면에서는 `courseId`를 같이 보냅니다(안 보내면 여러 과목의 같은 주차가 한 탭으로 합쳐져요). `size`는 1~100으로 제한하고, `nextCursor`를 따라 모든 페이지를 모읍니다. `newCount`·`weeks`는 **첫 페이지 값**을 씁니다(첫 페이지를 조회하면 서버가 새 교정을 본 것으로 표시해서 뒤 페이지의 `newCount`는 0이에요). 사이드바 "새 교정" 배지는 현재 과목 기준으로 첫 페이지 1건만 요청합니다. 첫 페이지 조회가 곧 "본 것" 표시라서, 교정 기록 화면이나 사이드바를 한 번 열면 배지가 사라집니다.
+- **신고 `POST /corrections/{id}/reports`:** 코멘트는 500자까지입니다(넘으면 보내기 전에 안내). 과목 없이 시작한 자유 연습의 교정은 400 `REPORT_NO_COURSE`라서 그 문구를 그대로 보여 줍니다.
+- **반 현황 `GET /prof/dashboard`:** 응답의 `courseId`·`sectionId`를 타입에 반영했고, 화면의 주차 표시는 서버가 정해 준 `week`(쿼리를 생략하면 이번 주)를 우선합니다. 분반에 주차가 없어 `week`·날짜가 null이면 날짜를 비웁니다(목업용 고정 날짜는 데모에서만).
+- **다음 수업 설명 `POST /prof/insights`:** 채점된 답안(`stats.assessed`)이 있는 문항 중 오답률이 가장 높은 문항으로 요청합니다. 채점된 답안이 하나도 없으면 요청하지 않고 "아직 채점된 답안이 없어요."를, 422(교재 근거 없음)이면 "교재 근거 승인이 필요해요."를 보여 줍니다. 503 `AI_UNAVAILABLE`은 오류로 전달해 화면의 "다시 시도"로 이어집니다.

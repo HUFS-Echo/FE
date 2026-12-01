@@ -69,6 +69,11 @@ export function getMe() {
     return { ...profile, setupComplete: profile.setupComplete ?? true };
   });
 }
+/** 서버에 저장된 언어(KO/EN)를 교수 화면 언어 설정(브라우저 저장값)에 맞춥니다. */
+function syncProfessorLanguage(profile: UserProfile) {
+  if (USE_MOCK || profile.role !== 'PROFESSOR' || !profile.language) return;
+  try { localStorage.setItem('hufs-echo.professor-language.v1', profile.language === 'EN' ? 'en' : 'ko'); } catch { /* 저장소를 쓸 수 없는 환경 */ }
+}
 function sessionFromProfile(profile: UserProfile, fallback: Session): Session {
   return { ...fallback, role: profile.role ?? fallback.role, name: profile.name, email: profile.email, studentId: profile.studentId ?? profile.professorId ?? fallback.studentId, professorId: profile.professorId ?? fallback.professorId, department: profile.department, year: profile.year, room: profile.room, setupComplete: profile.setupComplete ?? true };
 }
@@ -84,6 +89,7 @@ export async function loginWithProfile(input: LoginRequest): Promise<Session> {
   const base = { ...fallback, name: result.name, email };
   saveSession(base);
   const profile = await getMe();
+  syncProfessorLanguage(profile);
   const session = sessionFromProfile(profile, base);
   saveProfile(session);
   return session;
@@ -100,13 +106,14 @@ export async function signupWithProfile(input: SignupRequest): Promise<Session> 
   const sessionBase = { ...base, name: input.name, email, studentId: input.studentId ?? input.professorId ?? '', department: input.department };
   saveSession(sessionBase);
   const profile = await getMe();
+  syncProfessorLanguage(profile);
   const session = sessionFromProfile(profile, sessionBase);
   saveProfile(session);
   return session;
 }
 /** A6 PATCH /users/me — Bearer(학생·교수) */
 export function updateMe(input: UserPatch) {
-  return request<Partial<UserProfile>>('A6', () => { const session = readSession() ?? DEMO_STUDENT; return { userId: session.role === 'STUDENT' ? 1 : 2, role: session.role === 'STUDENT' ? 'STUDENT' : 'PROFESSOR', email: session.email, setupComplete: session.setupComplete, ...input }; }, () => fetchRequest<Partial<UserProfile>>({ method: 'PATCH', path: '/users/me', body: Object.fromEntries(Object.entries(input).filter(([, value]) => value !== '' && value !== undefined)) }), '프로필을 수정했어요.');
+  return request<Partial<UserProfile>>('A6', () => { const session = readSession() ?? DEMO_STUDENT; return { userId: session.role === 'STUDENT' ? 1 : 2, role: session.role === 'STUDENT' ? 'STUDENT' : 'PROFESSOR', email: session.email, setupComplete: session.setupComplete, ...input }; }, () => fetchRequest<Partial<UserProfile>>({ method: 'PATCH', path: '/users/me', body: Object.fromEntries(Object.entries(input).flatMap(([key, value]): Array<[string, unknown]> => typeof value === 'string' ? (value.trim() ? [[key, value.trim()]] : []) : value === undefined ? [] : [[key, value]])) }), '프로필을 수정했어요.');
 }
 /** A7 POST /users/me/consent — Bearer(학생만) */
 export function agreeLearningConsent() {
@@ -126,11 +133,10 @@ export function getUserSettings() {
 /** A10 PATCH /users/me/settings — Bearer(학생만) */
 export function updateUserSettings(patch: { notifications?: Partial<Notifications> }) {
   return request<{ notifications: Notifications }>('A10', () => { const current = getDemoState().studentSettings.notifications as Notifications; const notifications = { ...current, ...patch.notifications }; updateDemoState((state) => ({ ...state, studentSettings: { ...state.studentSettings, notifications } })); return { notifications }; }, async () => {
-    // 부분 수정 요청이어도 서버에는 전체 notifications 객체를 보냅니다.
-    const current = await fetchRequest<{ notifications: Notifications }>({ method: 'GET', path: '/users/me/settings' });
-    const notifications = { ...current.notifications, ...patch.notifications };
-    const saved = await fetchRequest<{ notifications?: Notifications } | null>({ method: 'PATCH', path: '/users/me/settings', body: { notifications } });
-    return { notifications: saved?.notifications ?? notifications };
+    // 명세대로 바뀐 필드만 보냅니다. 서버는 보내지 않은 항목은 그대로 두고, 바뀐 뒤 전체 설정(notifications, consent)을 돌려줘요.
+    const saved = await fetchRequest<{ notifications?: Notifications } | null>({ method: 'PATCH', path: '/users/me/settings', body: { notifications: patch.notifications } });
+    if (saved?.notifications) return { notifications: saved.notifications };
+    return { notifications: (await fetchRequest<{ notifications: Notifications }>({ method: 'GET', path: '/users/me/settings' })).notifications };
   }, '설정을 수정했어요.');
 }
 /** A11 GET /users/me/export?format=json|csv — Bearer(학생만). 서버가 파일을 그대로 내려줍니다. */

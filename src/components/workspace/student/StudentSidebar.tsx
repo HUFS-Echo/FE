@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { SubjectId } from '../../../config/learning';
 import { getCorrections } from '../../../api/corrections';
+import { getCourseIdFromLegacySubject } from '../../../api/studentCourses';
 import { useApi } from '../../../api/useApi';
 import { StudentCoursePicker } from './StudentCoursePicker';
 
@@ -11,7 +12,7 @@ const NAV: { key: StudentNavKey; label: string; icon: 'home' | 'practice' | 'his
 ];
 
 export function StudentSidebar({ subject, active, onNavigate, onSubjectChange }: Props) {
-  const corrections = useApi(() => getCorrections(), []);
+  const corrections = useApi(() => getCorrections({ courseId: getCourseIdFromLegacySubject(subject), size: 1, firstPageOnly: true }), [subject]);
   const count = corrections.data?.newCount ?? corrections.data?.items.length ?? 0;
   useEffect(() => {
     const refreshCorrections = () => corrections.retry();

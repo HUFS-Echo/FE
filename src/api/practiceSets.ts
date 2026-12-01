@@ -15,14 +15,20 @@ type PracticeItem = {
   instruction?: string; target?: string; passage?: string; context?: string; utterance?: string; requiredContent?: string;
   options?: Array<{ id: string; text: string }>; audioUrl?: string; characterLine?: string; characterVoice?: boolean;
 };
+type AttemptResultRow = {
+  itemId: string; status?: string; correct: boolean | null; codes?: string[];
+  /** 입력한 답(텍스트·객관식 보기 문장) / 녹음을 글로 바꾼 것 */
+  answerText?: string | null; transcript?: string | null; feedback?: string | null; reason?: string | null;
+  modelAnswer?: string | null; explanation?: string | null; correctionId?: number | null;
+};
 type AttemptResult = {
   correct: number; incorrect: number; unassessed: number; total: number; elapsedSeconds: number;
-  results: Array<{ itemId: string; status?: string; correct: boolean | null; codes?: string[]; reason?: string | null; modelAnswer?: string | null; explanation?: string | null; correctionId?: number | null }>;
-  corrections?: unknown[];
-};
-type AttemptPayload = { attemptId: string; session: { id: string; mode: string; purpose?: string; title: string; timeSeconds?: number; items: PracticeItem[] }; result?: AttemptResult | null };
+  results: AttemptResultRow[];
+  corrections?: Array<{ correctionId: number; itemId: string; tag: string; original: string; corrected: string; explanation: string }>;
+};type AttemptPayload = { attemptId: string; session: { id: string; mode: string; purpose?: string; title: string; timeSeconds?: number; items: PracticeItem[] }; result?: AttemptResult | null };
 
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+const MAX_TEXT_LENGTH = 2000;
 const FREE_MODE: Record<SubjectId, string> = { grammar: 'grammar', writing: 'literacy', speaking: 'conversation' };
 export const FORMAT_LABELS: Partial<Record<QuestionFormat, string>> = { FORM_WRITE: '형태 쓰기', FILL_BLANK: '빈칸 채우기', FIX_PART: '틀린 부분 고치기', REWRITE: '문장 바꾸기', MULTIPLE_CHOICE: '객관식', FIND_INFO: '핵심 정보 찾기', FIND_PURPOSE: '글의 목적 파악', WRITE_REQUIRED: '필수 정보를 담아 쓰기', REPLY: '읽고 답장 쓰기', LISTEN: '듣고 이해하기', REPLY_LINE: '응답 한 줄 쓰기', SPEAK: '직접 말하기', READ_ALOUD: '소리 내어 읽기' };
 
@@ -97,14 +103,14 @@ function toSubmitResponse(questions: Question[], data: AttemptResult, answers: P
       number: index + 1,
       format: question.format,
       formatLabel: question.typeLabel ?? '',
-      myAnswer: given?.audio ? '' : given?.choice ?? given?.text ?? '',
+      myAnswer: given?.audio ? (found?.transcript ?? '') : given?.choice ?? given?.text ?? found?.answerText ?? found?.transcript ?? '',
       correct: found?.correct === true,
       ...(!found || found.correct == null ? { unassessed: true } : {}),
       answer: found?.modelAnswer ?? '',
       explanation: found?.explanation ?? found?.reason ?? '',
     };
   });
-  return { results, summary: { correctCount: data.correct ?? results.filter((result) => result.correct).length, total: data.total ?? questions.length, elapsedMinutes: Math.max(1, Math.round((data.elapsedSeconds ?? 0) / 60)) } };
+  return { results, summary: { correctCount: data.correct ?? results.filter((result) => result.correct).length, total: data.total ?? questions.length, elapsedMinutes: Math.max(1, Math.round((data.elapsedSeconds ?? 0) / 60)) }, ...(Array.isArray(data.corrections) ? { corrections: data.corrections } : {}) };
 }
 
 function toPracticeSet(data: AttemptPayload, subject: SubjectId, lessonId: string | undefined, week: number | null): PracticeSet {
@@ -214,6 +220,7 @@ export function submitPracticeSet(set: PracticeSet, answers: PracticeAnswer[], e
         form.append(itemId, optionId);
       } else {
         if (!given?.text?.trim()) throw new ApiError(400, 'INVALID_INPUT', '모든 문항에 답해 주세요.');
+        if (given.text.length > MAX_TEXT_LENGTH) throw new ApiError(400, 'INVALID_INPUT', '답변은 2000자까지 쓸 수 있어요.');
         form.append(itemId, given.text);
       }
     }
@@ -240,4 +247,27 @@ export function buildPracticeSummary(subject: SubjectId, b6: SubmitResponse, wee
 export async function fetchQuestionAudio(audioUrl: string): Promise<string> {
   const { blob } = await fetchFile({ method: 'GET', path: audioUrl });
   return URL.createObjectURL(blob);
+}
+
+/** 현재 풀 수 있는 주차 문제 한 건(GET /api/lessons) */
+export type WeeklyLesson = { lessonId: string; scopeId: number; week: number; label: string; status: string };
+/**
+ * GET /api/lessons?sectionId= — 수강 중인 분반에서 지금 풀 수 있는(게시됐고 기간 안인) 주차 문제 목록, 최신 주차순.
+ * 학생 홈·주차 목록이 `lessonId`를 이미 내려줘서 화면은 이 함수를 부르지 않아요(학생용 과목 응답에는 sectionId도 없음).
+ * 수강하지 않는 분반은 404예요.
+ */
+export function getWeeklyLessons(sectionId: number): Promise<WeeklyLesson[]> {
+  if (USE_MOCK) return mockRequest<WeeklyLesson[]>('B3', () => []);
+  return fetchRequest<WeeklyLesson[]>({ method: 'GET', path: '/api/lessons', query: { sectionId } });
+}
+
+/** 자유 연습 문제 보기(GET /api/practice/{mode}) — 정답·채점 기준은 빠진 학생용 모양이에요. */
+export type PracticeView = { id: string; mode: string; purpose: string; title: string; timeSeconds?: number; items: PracticeItem[] };
+/**
+ * GET /api/practice/{mode} — mode: grammar / literacy / conversation(그 밖의 값은 400).
+ * 풀려면 `POST /api/attempts { mode, courseId }`로 시도를 시작해야 해서(getPracticeSet), 화면은 시작 응답의 session을 바로 씁니다.
+ */
+export function getPracticeView(mode: 'grammar' | 'literacy' | 'conversation'): Promise<PracticeView> {
+  if (USE_MOCK) return mockRequest<PracticeView>('B3', () => ({ id: `${mode}-practice`, mode, purpose: 'practice', title: '연습', items: [] }));
+  return fetchRequest<PracticeView>({ method: 'GET', path: `/api/practice/${mode}` });
 }

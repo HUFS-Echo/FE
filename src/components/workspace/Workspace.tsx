@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Wordmark } from '../Wordmark';
 import { getProfessorCourses } from '../../api/profCourses';
+import { refreshToken, updateMe } from '../../api/auth';
+import { USE_MOCK } from '../../api/client';
 import { ApiErrorState, ApiLoadingState, useApi } from '../../api/useApi';
 import type { ProfCourses } from '../../api/types';
 import { getScopeStatusLabel } from '../../lib/statusLabels';
@@ -119,6 +121,12 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
   const [filters, setFilters] = useState<ProfFilters>(initialFilters);
   const [professorLanguage, setProfessorLanguage] = useState<ProfessorLanguage>(initialProfessorLanguage);
   const isStudent = session.role === 'STUDENT';
+  /** 화면 언어를 바꾸면 서버에도 저장하고(PATCH /users/me { language }), 에러 문구 언어가 담긴 토큰을 다시 받습니다(POST /auth/refresh). */
+  const changeProfessorLanguage = (next: ProfessorLanguage) => {
+    setProfessorLanguage(next);
+    if (USE_MOCK) return;
+    void updateMe({ language: next === 'en' ? 'EN' : 'KO' }).then(() => refreshToken()).catch(() => undefined);
+  };
   const professorCoursesApi = useApi<ProfCourses>(() => isStudent ? Promise.resolve({ courses: [], current: { courseId: 1, sectionId: 1, week: 3 } }) : getProfessorCourses(), [session.email, isStudent]);
   const displayLanguage: ProfessorLanguage = isStudent ? 'ko' : professorLanguage;
   const t = (text: string) => translateProfessorText(displayLanguage, text);
@@ -219,7 +227,7 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
                       {(selectedCourse?.weeks ?? []).map((week) => <option key={week.week} value={week.week}>{displayLanguage === 'en' ? `W${week.week} · ${weekSuffix(week.week).replace(' – ', '–')}` : `${week.week}주차 · ${weekSuffix(week.week)}`}</option>)}
                     </select>
                   </label>
-                  <ProfessorLanguagePicker language={professorLanguage} label={t('화면 언어')} onChange={setProfessorLanguage} />
+                  <ProfessorLanguagePicker language={professorLanguage} label={t('화면 언어')} onChange={changeProfessorLanguage} />
                 </>
               )}
               <div className="user-menu__identity">

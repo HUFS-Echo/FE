@@ -1,6 +1,6 @@
 import { CORRECTION_HISTORY } from '../config/learning';
 import { getDemoState, updateDemoState } from '../lib/demoStore';
-import { ApiError, fail, fetchRequest, request } from './client';
+import { ApiError, USE_MOCK, fail, fetchRequest, request } from './client';
 import { readSession } from '../lib/session';
 import { toRealCourseId } from './courseIds';
 import type { Correction, CorrectionList, FeedbackReportType } from './types';
@@ -35,21 +35,26 @@ function rememberReported(correctionId: number) {
 }
 const isReported = (item: Correction, reportedIds: number[]) => !!item.reviewStatus || reportedIds.includes(item.correctionId);
 const MAX_CORRECTION_PAGES = 20;
-async function fetchAllCorrections(filters: { week?: number; courseId?: number; cursor?: string; size?: number }): Promise<CorrectionList> {
+async function fetchAllCorrections(filters: CorrectionFilters): Promise<CorrectionList> {
   let cursor = filters.cursor;
   const courseId = filters.courseId === undefined ? undefined : await toRealCourseId(filters.courseId);
-  let result: CorrectionList | null = null;
+  let merged: CorrectionList | undefined;
+  // size는 1~100(기본 20). 첫 페이지를 조회하면 서버가 그 과목(courseId 없으면 전체)의 안 본 교정을 본 것으로 표시해요.
+  const size = Math.min(100, Math.max(1, Math.floor(filters.size ?? 20)));
   for (let page = 0; page < MAX_CORRECTION_PAGES; page += 1) {
-    const data: CorrectionList = await fetchRequest<CorrectionList>({ method: 'GET', path: '/student/corrections', query: { courseId, week: filters.week, cursor, size: filters.size ?? 20 } });
-    result = result ? { ...data, items: [...result.items, ...data.items] } : data;
-    if (!data.nextCursor) break;
+    const data: CorrectionList = await fetchRequest<CorrectionList>({ method: 'GET', path: '/student/corrections', query: { courseId, week: filters.week, cursor, size } });
+    // newCount·weeks는 첫 페이지 값을 씁니다(첫 페이지를 조회하면 서버가 새 교정을 본 것으로 표시해서, 뒤 페이지의 newCount는 0이에요).
+    merged = merged ? { ...merged, items: [...merged.items, ...data.items], nextCursor: data.nextCursor } : data;
+    if (!data.nextCursor || filters.firstPageOnly) break;
     cursor = data.nextCursor;
   }
-  const data = result as CorrectionList;
+  const data = merged as CorrectionList;
   const reportedIds = readReportedIds();
   return { ...data, weeks: data.weeks ?? [], items: data.items.map((item: Correction) => ({ ...item, reported: isReported(item, reportedIds) })) };
 }
-export function getCorrections(filters: { week?: number; courseId?: number; cursor?: string; size?: number } = {}) {
+/** firstPageOnly: 첫 페이지만 받습니다(사이드바 '새 교정' 배지처럼 건수만 필요할 때). */
+type CorrectionFilters = { week?: number; courseId?: number; cursor?: string; size?: number; firstPageOnly?: boolean };
+export function getCorrections(filters: CorrectionFilters = {}) {
   return request<CorrectionList>('B8', () => {
     const feedback = getDemoState().feedback;
     const items = CORRECTION_HISTORY.map((item, index) => {
@@ -73,13 +78,15 @@ export function getCorrections(filters: { week?: number; courseId?: number; curs
         repeatCount: item.repeat,
         reported: Boolean(report),
       };
-    }).filter((item) => !filters.week || item.week === filters.week);
+    }).filter((item) => (!filters.week || item.week === filters.week) && (!filters.courseId || item.courseId === filters.courseId));
     return { weeks: correctionWeeks, items, nextCursor: null };
   }, () => fetchAllCorrections(filters));
 }
 
 /** B11 POST /corrections/{correctionId}/reports — Bearer(학생만) */
 export function reportCorrection(correctionId: number, input: { type: FeedbackReportType; comment: string }) {
+  // 서버는 코멘트를 500자까지 받아요(넘으면 400).
+  if (!USE_MOCK && input.comment.length > 500) return Promise.reject(new ApiError(400, 'INVALID_INPUT', '코멘트는 500자까지 쓸 수 있어요.'));
   return request<{ reportId: number; status: 'OPEN' }>('B11', () => {
     const correction = CORRECTION_HISTORY[correctionId - 1];
     if (!correction) fail(404, 'CORRECTION_NOT_FOUND', '신고할 교정을 찾을 수 없어요.');
