@@ -1217,25 +1217,6 @@
   font-size: 12px;
   font-weight: 650;
 }
-.course-confirm__more {
-  margin-top: 18px;
-  color: #7e92b8;
-  font-size: 12px;
-  text-align: center;
-}
-.course-confirm__more button {
-  margin-left: 6px;
-  color: #a9cdf5;
-  font-size: 12px;
-  font-weight: 650;
-}
-.course-confirm__more button::after {
-  content: ' →';
-}
-.course-confirm__more button:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 @media (max-width: 560px) {
   .course-confirm__title {
     font-size: 30px;

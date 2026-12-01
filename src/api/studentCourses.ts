@@ -29,7 +29,7 @@ export function leaveCourse(courseId: number) { return request<null>('A13', () =
 /** B1 GET /student/courses/{courseId}/home — Bearer(학생만) */
 export function getCourseHome(courseId: number) { return request<HomeResponse>('B1', () => {
   const course = courses().find((item) => item.courseId === courseId && item.enrolled);
-  if (!course) fail(403, 'COURSE_NOT_ENROLLED', '연결되지 않은 과목이에요. 마이페이지에서 다시 연결해 주세요.');
+  if (!course) fail(403, 'COURSE_NOT_ENROLLED', '연결되지 않은 과목이에요.');
   const subject = SUBJECTS[courseId - 1];
   return { week: WEEK.no, level: 'A1', greeting: { word: 'Olá', meaning: '안녕하세요' }, course: { courseId, title: course.title, typeLabel: course.typeLabel }, scope: { scopeId: courseId, title: subject.rangeTitle, pdfPages: subject.pdf, dueDate: subject.deadline }, practice: { type: course.type, targetId: WEEK.no * 10 + courseId } };
 }, async () => {
@@ -45,7 +45,7 @@ export function getCourseHome(courseId: number) { return request<HomeResponse>('
 /** B2 GET /student/courses/{courseId}/weeks — Bearer(학생만) */
 export function getCourseWeeks(courseId: number) { return request<WeeksResponse>('B2', () => {
   const course = courses().find((item) => item.courseId === courseId && item.enrolled);
-  if (!course) fail(403, 'COURSE_NOT_ENROLLED', '연결되지 않은 과목이에요. 마이페이지에서 다시 연결해 주세요.');
+  if (!course) fail(403, 'COURSE_NOT_ENROLLED', '연결되지 않은 과목이에요.');
   return { courseTitle: 'PORTUGUÊS A1', totalWeeks: WEEKS.length, currentWeek: WEEK.no, weeks: WEEKS.map((week) => ({ week: week.no, scopeId: week.no, title: week.range, startDate: DEMO_WEEK_DATES[week.no].startDate, endDate: DEMO_WEEK_DATES[week.no].endDate, pdfPages: week.pdf.replace(/^PDF /, ''), status: week.status === 'done' ? 'DONE' : week.status === 'active' ? 'IN_PROGRESS' : 'LOCKED', participation: week.participation, accuracy: week.accuracy, opensAt: week.openAt })) };
 }, async () => {
   const data = await fetchRequest<WeeksResponse>({ method: 'GET', path: `/student/courses/${await toRealCourseId(courseId)}/weeks` });

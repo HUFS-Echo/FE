@@ -89,7 +89,7 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   function openPractice(requestedId: SubjectId | 'reading', setId?: number | string, options: { review?: boolean; week?: number } = {}) {
     const id: SubjectId = requestedId === 'reading' ? 'grammar' : requestedId;
     const course = coursesApi.data?.courses.find((item) => item.type === typeForSubject[id]);
-    if (course && !course.enrolled) { onToast('연결되지 않은 과목이에요. 마이페이지에서 다시 연결해 주세요.'); navigate('home', subject); return; }
+    if (course && !course.enrolled) { onToast('연결되지 않은 과목이에요.'); navigate('home', subject); return; }
     navigate(id, id, setId, options.review ? { week: options.week } : null);
   }
   function handleNavigate(key: StudentNavKey) { if (key === 'practice') navigate(subject, subject); else navigate(key); }

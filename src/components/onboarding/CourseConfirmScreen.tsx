@@ -18,9 +18,9 @@ const todayLabel = () => { const now = new Date(); return `${pad(now.getMonth() 
  * 회원가입 직후 한 번만 보여 주는 "수강 과목 확인" 화면(학생).
  * - 과목 목록: A12 GET /student/courses. enrolled: true는 체크된 상태로 시작합니다.
  * - 체크를 해제한 과목은 "맞아요, 시작할게요"를 누를 때 A13 DELETE /student/courses/{courseId}로 연결을 끊습니다.
- * - enrolled: false 과목은 다시 연결하는 API가 명세에 없어서, 목록 아래에 "연결 필요"로만 보여 주고 체크할 수 없게 둡니다.
+ * - enrolled: false 과목: 다시 연결하는 기능은 제공하지 않아요(백엔드와 합의). 그래서 목록 아래에 "연결 필요"로만 보여 주고 체크할 수 없게 둡니다.
  */
-export function CourseConfirmScreen({ session, onDone, onToast }: Props) {
+export function CourseConfirmScreen({ session, onDone }: Props) {
   const coursesApi = useApi(() => getStudentCourses(), [session.email]);
   const [checked, setChecked] = useState<Record<number, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -102,12 +102,6 @@ export function CourseConfirmScreen({ session, onDone, onToast }: Props) {
             {enrolled.length === 0 && <button type="button" className="course-confirm__home" onClick={onDone}>홈으로 가기</button>}
             {submitError && <p className="login__error" role="alert">{submitError}</p>}
           </>}
-
-          <p className="course-confirm__more">
-            과목이 빠졌나요?
-            {/* TODO: 수업 코드 추가 API 명세 필요 */}
-            <button type="button" onClick={() => onToast('수업 코드 추가는 준비 중이에요.')}>수업 코드로 추가</button>
-          </p>
         </div>
       </div>
     </section>
