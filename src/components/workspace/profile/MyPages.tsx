@@ -146,8 +146,8 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
   // 수강생 수가 끼어 있어 사전 키로는 번역할 수 없어서 언어별로 직접 조립합니다.
   const currentSection = coursesApi.data?.current;
   const currentSectionSize = courses.find((item) => item.courseId === currentSection?.courseId)?.sections.find((section) => section.sectionId === currentSection?.sectionId)?.studentCount ?? 0;
-  const sectionNo = currentSection?.sectionId === 1 ? '01' : '02';
-  const sectionSummary = language === 'en' ? `Section ${sectionNo} · ${currentSectionSize} students` : `${sectionNo}분반 · 수강생 ${currentSectionSize}명`;
+  const studentsLabel = (count: number) => language === 'en' ? `${count} students` : `수강생 ${count}명`;
+  const sectionSummary = studentsLabel(currentSectionSize);
   return <div className="profile-page"><ProfileHeader session={professorSession} role="PROFESSOR PROFILE" t={t} /><div className="profile-columns"><div className="profile-column">
     <Section title={t('프로필')} desc={t('학생에게 표시되는 담당 교수 정보예요.')}>
       {profileApi.loading && <ApiLoadingState label={t('프로필을 불러오는 중…')} />}{profileApi.error && <ApiErrorState error={profileApi.error} onRetry={profileApi.retry} />}
@@ -155,7 +155,7 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
       <button className="btn-ghost" disabled={saving} onClick={() => edit ? void saveProfile() : setEdit(true)}>{saving ? t('저장 중…') : edit ? t('변경 저장') : t('프로필 수정')}</button>
     </Section>
     <Section title={t('담당 과목 관리')} desc={coursesApi.data ? sectionSummary : t('담당 과목 정보예요.')}>
-      {coursesApi.loading ? <ApiLoadingState label={t('담당 과목을 불러오는 중…')} /> : coursesApi.error ? <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry} /> : courses.length === 0 ? <ApiEmptyState message={t('담당 과목이 없어요.')} /> : <div className="course-profile-list">{courses.map((course) => <article key={course.courseId}><div><b>{t(course.title)}</b><span>{t(course.typeLabel)} · {course.sections.filter((section) => section.studentCount > 0).map((section) => `${t(section.name)} · ${section.studentCount}명`).join(' / ')}</span><small>{course.sections[0]?.classCode ? `${t('수업 코드 · ')}${course.sections[0].classCode}` : t('수업 코드 정보 없음')}</small></div></article>)}</div>}
+      {coursesApi.loading ? <ApiLoadingState label={t('담당 과목을 불러오는 중…')} /> : coursesApi.error ? <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry} /> : courses.length === 0 ? <ApiEmptyState message={t('담당 과목이 없어요.')} /> : <div className="course-profile-list">{courses.map((course) => <article key={course.courseId}><div><b>{t(course.title)}</b><span>{t(course.typeLabel)} · {studentsLabel(course.sections.reduce((sum, section) => sum + section.studentCount, 0))}</span><small>{course.sections[0]?.classCode ? `${t('수업 코드 · ')}${course.sections[0].classCode}` : t('수업 코드 정보 없음')}</small></div></article>)}</div>}
     </Section>
   </div><div className="profile-column">
     <Section title={t('강의자료 보관함')} desc={t('PDF 파일 메타데이터는 이 기기에만 저장됩니다.')}>
