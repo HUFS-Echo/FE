@@ -6,7 +6,7 @@ import { toRealCourseId } from './courseIds';
 import type { Correction, CorrectionList, FeedbackReportType } from './types';
 import { createRelativeMockTimestamp } from './mockDate';
 
-/** B8 GET /student/corrections?week=&courseId=&cursor=&size=20 — Bearer(학생만) */
+/** B8 GET /student/corrections?week=&courseId=&cursor=&size=20 — Bearer(학생만). week는 주차 번호 또는 'free'(자유 연습만) */
 const correctionSchedule: Array<[number, string]> = [[0, '10:42'], [0, '09:18'], [1, '16:05'], [1, '14:32']];
 /** "3주차" → 3, 숫자가 없으면(예: "자유 연습") null */
 const weekOf = (label: string): number | null => { const value = Number(label.replace(/\D/g, '')); return Number.isInteger(value) && value > 0 ? value : null; };
@@ -53,11 +53,11 @@ async function fetchAllCorrections(filters: CorrectionFilters): Promise<Correcti
   }
   const data = merged as CorrectionList;
   const reportedIds = readReportedIds();
-  return { ...data, weeks: data.weeks ?? [], items: data.items.map((item: Correction) => ({ ...item, reported: isReported(item, reportedIds) })) };
+  return { ...data, weeks: data.weeks ?? [], hasFreePractice: data.hasFreePractice ?? false, items: data.items.map((item: Correction) => ({ ...item, reported: isReported(item, reportedIds) })) };
 }
 /** firstPageOnly: 첫 페이지만 받습니다(사이드바 '새 교정' 배지처럼 건수만 필요할 때). */
-/** freeOnly: 자유 연습(week가 null)에서 나온 교정만 */
-type CorrectionFilters = { week?: number; courseId?: number; cursor?: string; size?: number; firstPageOnly?: boolean; freeOnly?: boolean };
+/** week: 주차 번호, 또는 'free'(주차가 없는 문제 풀이 교정 = 자유 연습·맞춤 연습만). 없으면 전체 */
+type CorrectionFilters = { week?: number | 'free'; courseId?: number; cursor?: string; size?: number; firstPageOnly?: boolean };
 export function getCorrections(filters: CorrectionFilters = {}) {
   return request<CorrectionList>('B8', () => {
     const feedback = getDemoState().feedback;
@@ -80,22 +80,17 @@ export function getCorrections(filters: CorrectionFilters = {}) {
         courseId: courseIdBySubject[item.subject],
         courseTitle: item.subject === 'grammar' ? '포르투갈어 문법' : item.subject === 'writing' ? '포르투갈어 읽기와 쓰기' : '포르투갈어 회화',
         repeatCount: item.repeat,
-        // 목: 틀렸던 문제 정보(B8 프론트 제안 필드)와 "이미 신고함" 예시 상태
-        ...(item.questionType ? { questionType: item.questionType } : {}),
-        ...(item.instruction ? { instruction: item.instruction } : {}),
-        ...(item.prompt ? { prompt: item.prompt } : {}),
+        // 틀렸던 문제 정보: 문제를 찾을 수 없으면 세 칸 모두 null. prompt는 200자가 넘으면 잘라서 '…'를 붙여요.
+        questionType: item.questionType ?? null,
+        instruction: item.instruction ?? null,
+        prompt: item.prompt == null ? null : item.prompt.length > 200 ? `${item.prompt.slice(0, 200)}…` : item.prompt,
         reported: Boolean(report) || Boolean(item.reported),
       };
-    }).filter((item) => (filters.freeOnly ? item.week === null : !filters.week || item.week === filters.week) && (!filters.courseId || item.courseId === filters.courseId));
-    return { weeks: correctionWeeks, items, nextCursor: null };
-  }, async () => {
-    if (!filters.freeOnly) return fetchAllCorrections(filters);
-    // 프론트 제안: B8에 자유 연습만 불러오는 필터(week=free 등) 요청
-    // 지금은 week 없이 불러온 뒤 week가 null인 교정만 남겨요.
-    const { freeOnly: _freeOnly, ...rest } = filters;
-    const data = await fetchAllCorrections({ ...rest, week: undefined });
-    return { ...data, items: data.items.filter((item) => item.week === null) };
-  });
+    }).filter((item) => !filters.courseId || item.courseId === filters.courseId);
+    const hasFreePractice = items.some((item) => item.week === null);
+    const filtered = items.filter((item) => filters.week === 'free' ? item.week === null : !filters.week || item.week === filters.week);
+    return { weeks: correctionWeeks, hasFreePractice, items: filtered, nextCursor: null };
+  }, () => fetchAllCorrections(filters));
 }
 
 /** B11 POST /corrections/{correctionId}/reports — Bearer(학생만) */
