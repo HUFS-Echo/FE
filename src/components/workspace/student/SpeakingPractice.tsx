@@ -19,10 +19,10 @@ function mapQuestion(question: Question, index: number): SpeakingQuestion {
   const promptType: SpeakingQuestion['promptType'] = question.promptType === 'audio' || question.promptType === 'boo' || question.promptType === 'sentence' ? question.promptType : question.audioUrl || index === 0 || index === 2 ? 'audio' : index === 3 ? 'sentence' : 'boo';
   return { ...question, label: question.typeLabel ?? `문항 ${index + 1}`, instruction: question.instruction ?? '질문에 알맞게 답하세요.', prompt: question.prompt ?? question.sentence, promptType, responseType: question.answerType === 'AUDIO' ? 'recording' : question.answerType === 'CHOICE' || question.choices?.length ? 'choice' : fallbackResponse, placeholder: question.answerType === 'AUDIO' || index === 2 || index === 3 ? '' : index === 0 ? '한국어로 짧게 적어 보세요' : '여기에 답을 적어 보세요' };
 }
-function toSummary(weekLabel: string, questions: SpeakingQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary, answeredCount: number): SummaryData {
+function toSummary(weekLabel: string, questions: SpeakingQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary, answeredCount: number, attemptId: string): SummaryData {
   // "오늘 틀린 문제": 서버 교정을 그대로 쓰고, 교정이 없는 틀린 문항은 내 답 → 정답으로 덧붙입니다.
   const corrections = collectWrongLines(questions, b6, (result) => ({ original: result.myAnswer, corrected: result.answer }));
-  return { subject: 'speaking', weekLabel, title: b7.title || 'Muito bem!', message: '회화 5문항을 풀고 예시 답안과 해설을 확인했어요.', stats: [{ label: '제출 문항', value: String(b6.summary.total), suffix: `/ ${b6.summary.total}` }, { label: '답변 완료', value: String(answeredCount), suffix: '문항' }, { label: '연습 시간', value: String(b6.summary.elapsedMinutes), suffix: '분' }], corrections, responseData: { results: b6.results, completion: b7 } };
+  return { subject: 'speaking', weekLabel, title: b7.title || 'Muito bem!', message: '회화 5문항을 풀고 예시 답안과 해설을 확인했어요.', stats: [{ label: '제출 문항', value: String(b6.summary.total), suffix: `/ ${b6.summary.total}` }, { label: '답변 완료', value: String(answeredCount), suffix: '문항' }, { label: '연습 시간', value: String(b6.summary.elapsedMinutes), suffix: '분' }], corrections, responseData: { results: b6.results, completion: b7 }, attemptId };
 }
 
 /** 제시문(듣기·말풍선·제시 문장): 풀 때와 해설 볼 때 같은 모양을 씁니다. */
@@ -159,7 +159,7 @@ export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_
     if (!review) return;
     stopQuestionPlayback();
     const answeredCount = questions.filter((item, questionIndex) => item.responseType === 'recording' ? recorded[questionIndex] : answers[questionIndex]?.trim()).length || review.results.length;
-    onComplete(toSummary(weekLabel, questions, review, buildPracticeSummary('speaking', review, set?.week ?? null), answeredCount));
+    onComplete(toSummary(weekLabel, questions, review, buildPracticeSummary('speaking', review, set?.week ?? null), answeredCount, set?.attemptId ?? 'mock-speaking'));
   }
   if (review) return <PracticeReview subjectLabel="회화" weekLabel={weekLabel} summary={review.summary} onFinish={finishPractice} items={questions.map((item, questionIndex) => {
     const result = review.results.find((entry) => entry.questionId === item.questionId);

@@ -25,7 +25,7 @@ function fillGrammarSentence(prompt: string, answer: string, completeAnswer: str
   if (completeAnswer.trim().split(/\s+/).length > 1) return completeAnswer.replace(/([\p{L}]+)([.!?]?)$/u, `${answer.trim()}$2`);
   return answer.trim() || completeAnswer;
 }
-function toSummary(subject: SubjectId, title: string, message: string, weekLabel: string, questions: GrammarQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary): SummaryData {
+function toSummary(subject: SubjectId, title: string, message: string, weekLabel: string, questions: GrammarQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary, attemptId: string): SummaryData {
   // "오늘 틀린 문제": 서버 교정 목록을 그대로 쓰고, 교정이 없는 틀린 문항은 문장을 완성해 덧붙입니다(목 데이터는 교정이 일부만 있어요).
   const corrections = collectWrongLines(questions, b6, (result) => {
     const question = questions.find((item) => item.questionId === result.questionId);
@@ -33,7 +33,7 @@ function toSummary(subject: SubjectId, title: string, message: string, weekLabel
     const completeAnswer = question?.answer ?? result.answer;
     return { original: fillGrammarSentence(prompt, result.myAnswer, completeAnswer), corrected: fillGrammarSentence(prompt, result.answer, completeAnswer) };
   });
-  return { subject, title: b7.title || title, message: b7.message || message, weekLabel, stats: b7.stats.map((stat) => ({ label: stat.label, value: String(stat.value), suffix: stat.suffix })), corrections, responseData: { results: b6.results, completion: b7 } };
+  return { subject, title: b7.title || title, message: b7.message || message, weekLabel, stats: b7.stats.map((stat) => ({ label: stat.label, value: String(stat.value), suffix: stat.suffix })), corrections, responseData: { results: b6.results, completion: b7 }, attemptId };
 }
 
 /** 제시문: 풀 때와 해설 볼 때 같은 모양을 씁니다. */
@@ -99,7 +99,7 @@ export function ReadingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   }
   function finishPractice() {
     if (!review) return;
-    onComplete(toSummary('grammar', 'Muito bem!', `문법 ${questions.length}문제를 모두 풀었어요. 오늘의 결과를 확인해 보세요.`, weekLabel, questions, review, buildPracticeSummary('grammar', review, set?.week ?? null)));
+    onComplete(toSummary('grammar', 'Muito bem!', `문법 ${questions.length}문제를 모두 풀었어요. 오늘의 결과를 확인해 보세요.`, weekLabel, questions, review, buildPracticeSummary('grammar', review, set?.week ?? null), set?.attemptId ?? 'mock-grammar'));
   }
   if (review) return <PracticeReview subjectLabel="문법" weekLabel={weekLabel} summary={review.summary} onFinish={finishPractice} items={questions.map((question, questionIndex) => {
     const result = review.results.find((item) => item.questionId === question.questionId);
