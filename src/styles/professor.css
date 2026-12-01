@@ -280,3 +280,11 @@
 
 /* 취약점 리포트: AI 주간 분석이 지난 요약일 때(stale) */
 .report-summary__stale { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fdf1e2; color: #b26a1f; font-family: var(--font-sans, inherit); font-size: 10.5px; font-weight: 700; letter-spacing: 0; text-transform: none; vertical-align: middle; }
+
+/* 문항 수정 팝업: 서버 문항 저장·다시 만들기 상태 */
+.scope-editor__template { display: block; margin-top: 2px; color: #9aa3ad; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 500; text-align: right; }
+fieldset.scope-editor__body { min-width: 0; margin: 0; border: 0; }
+fieldset.scope-editor__body:disabled { opacity: 0.6; }
+.scope-editor__status { margin: 0 26px 8px; color: #146e7a; font-size: 12px; }
+.scope-editor__retry { margin-left: 6px; color: #2856a8; font-size: 12px; font-weight: 700; text-decoration: underline; }
+.scope-preview__locked { color: #8794a7; font-size: 11px; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { getExerciseTypes, getProfessorCourses } from '../../../api/profCourses';
 import { getMaterials, uploadMaterial } from '../../../api/materials';
-import { addDays, createScope, generateExercises as requestExercises, getScope, getScopes, pageRangeIssue, publishScope, scopePeriodError, updateScope } from '../../../api/scopes';
+import { addDays, createScope, generateExercises as requestExercises, getScope, getScopes, pageRangeIssue, publishScope, regenerateExerciseItem, scopePeriodError, updateExerciseItem, updateScope } from '../../../api/scopes';
 import { ApiError, USE_MOCK, isMockActive, isMockFallback, isServerUnavailable, setMockFallback } from '../../../api/client';
 import type { ExerciseType, Material, ProfCourses, ScopeList, ScopeStatus } from '../../../api/types';
 import { useApi, ApiEmptyState, ApiErrorState, ApiLoadingState } from '../../../api/useApi';
@@ -12,7 +12,7 @@ import { DEMO_REFERENCE_DATE } from '../../../api/mockDate';
 import { getScopeStatusLabel } from '../../../lib/statusLabels';
 import { ALTERNATE_EXERCISES } from '../../../config/scopeEditMocks';
 import { MockDataNotice } from '../../common/MockDataNotice';
-import { exerciseFromQuestion, questionsForApi, type Exercise } from './scopeExercise';
+import { exerciseFromQuestion, exerciseToDraftItem, questionsForApi, type Exercise } from './scopeExercise';
 import { ScopeQuestionPreview } from './ScopeQuestionPreview';
 import { ScopeExerciseEditor } from './ScopeExerciseEditor';
 import { MaterialPicker } from './MaterialPicker';
@@ -284,14 +284,54 @@ export function ScopeBuilder({ onNavigate, onToast, editScopeId, externalError, 
     setExercises((items) => items.filter((item) => item.id !== target.id));
     setPreviewIndex((value) => Math.max(0, Math.min(value, exercises.length - 2)));
   }
-  function saveExercise(index: number, next: Exercise) {
-    setExercises((items) => items.map((item, itemIndex) => itemIndex === index ? next : item));
+  /** 서버 AI 출제 문항인지(목·대체 데이터 문항은 화면에서만 바꾸고 자동 저장으로 남겨요). */
+  const usesItemApi = (exercise: Exercise) => Boolean(exercise.draft && scopeId && !showingMock);
+  /** 문항 API 응답(세트 전체)으로 화면 문항을 바꿉니다. 근거 쪽(page)은 화면 값을 그대로 둬요. */
+  function applyServerSet(questions: Parameters<typeof exerciseFromQuestion>[0][]) {
+    setExercises((items) => questions.map((question, index) => { const next = exerciseFromQuestion(question, index); const before = items.find((item) => item.draft?.itemId === next.draft?.itemId) ?? items[index]; return before ? { ...next, page: before.page } : next; }));
+    return questions.map(exerciseFromQuestion);
+  }
+  /** 문항 수정·다시 만들기 에러를 화면 문구로 바꿉니다. 출제 규칙 위반(422)은 서버 이유를 그대로 보여 줘요. */
+  function itemErrorMessage(error: unknown, fallback: string) {
+    if (!(error instanceof ApiError)) return t(fallback);
+    if (error.code === 409) return t('게시한 세트는 수정할 수 없어요.');
+    if (error.code === 404) return t('문항을 찾을 수 없어요. 새로고침한 뒤 다시 시도해 주세요.');
+    if (error.code === 503) return t('AI가 문항을 다시 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+    if (error.code === 400 && error.errorCode === 'INVALID_INPUT') return error.message || t('문항 유형은 바꿀 수 없어요.');
+    return error.message ? t(error.message) : t(fallback);
+  }
+  async function saveExercise(index: number, next: Exercise) {
+    if (usesItemApi(next)) {
+      const item = exerciseToDraftItem(next)!;
+      try {
+        const saved = await updateExerciseItem(scopeId!, item);
+        if (saved.length) applyServerSet(saved); else setExercises((items) => items.map((current, itemIndex) => itemIndex === index ? next : current));
+      } catch (error) {
+        // 게시된 세트(409)면 상태를 다시 불러와 수정 버튼을 숨깁니다.
+        if (error instanceof ApiError && error.code === 409) { setScopeListRetry((value) => value + 1); professorCoursesApi.retry(); }
+        throw new Error(itemErrorMessage(error, '문항을 저장하지 못했어요.'));
+      }
+    } else {
+      setExercises((items) => items.map((item, itemIndex) => itemIndex === index ? next : item));
+    }
     closeEditor();
     onToast(language === 'en' ? `Question ${index + 1} saved.` : `문항 ${index + 1}을 저장했어요.`);
   }
   function closeEditor() { setEditingIndex(null); window.setTimeout(() => editButtonRef.current?.focus(), 0); }
-  /** "이 문항만 AI로 다시 만들기": API가 없어서 목은 같은 유형의 다른 예시로 바꾸고, 실서버는 준비 중 안내만 해요. */
-  function regenerateOne(current: Exercise): Exercise | null {
+  /**
+   * "이 문항만 AI로 다시 만들기": 서버 문항은 POST .../items/{itemId}/regenerate(수십 초, 서버가 바로 저장)로,
+   * 목 문항은 같은 유형의 다른 예시로 바꿔요.
+   */
+  async function regenerateOne(current: Exercise): Promise<Exercise | null> {
+    if (usesItemApi(current)) {
+      const itemId = current.draft!.itemId;
+      try {
+        const fresh = applyServerSet(await regenerateExerciseItem(scopeId!, itemId));
+        const replaced = fresh.find((item) => item.draft?.itemId === itemId) ?? null;
+        onToast(t('AI가 이 문항을 다시 만들었어요.'));
+        return replaced ? { ...replaced, page: current.page } : null;
+      } catch (error) { throw new Error(itemErrorMessage(error, 'AI가 문항을 다시 만들지 못했어요. 잠시 후 다시 시도해 주세요.')); }
+    }
     if (!showingMock) { onToast(t('이 문항만 다시 만드는 기능은 준비 중이에요.')); return null; }
     const pool = current.type ? ALTERNATE_EXERCISES[current.type] ?? [] : [];
     const seed = pool.find((item) => item.sentence !== current.prompt) ?? pool[0];
@@ -333,7 +373,7 @@ export function ScopeBuilder({ onNavigate, onToast, editScopeId, externalError, 
     </section><section className="scope-student-col"><ScopeListCard key={`${courseId}-${sectionId}`} refreshToken={scopeListRetry} onErrorChange={handleScopeListError} onDataChange={handleScopeListData} onNavigate={onNavigate}/>
       {/* 출제 근거 요약은 서버가 준 summary_ko를 그대로 보여 줍니다. */}
       {aiSummary && exercises.length > 0 && <p className="preview-intro">{aiSummary}</p>}
-      <ScopeQuestionPreview subject={subject} exercises={exercises} index={previewIndex} onIndexChange={setPreviewIndex} onEdit={() => setEditingIndex(Math.min(previewIndex, exercises.length - 1))} onDelete={() => deleteExercise(Math.min(previewIndex, exercises.length - 1))} locked={periodOnly} editButtonRef={editButtonRef} t={t} language={language}/>
+      <ScopeQuestionPreview subject={subject} exercises={exercises} index={previewIndex} onIndexChange={setPreviewIndex} onEdit={() => setEditingIndex(Math.min(previewIndex, exercises.length - 1))} onDelete={() => deleteExercise(Math.min(previewIndex, exercises.length - 1))} canDelete={!exercises.some(usesItemApi)} locked={periodOnly} editButtonRef={editButtonRef} t={t} language={language}/>
       {exercises.length > 0 && <div className="scope-publish-row">{weekEnded
         ? <p className="form-error">{t('이미 종료된 주차라서 게시할 수 없어요.')}</p>
         : <button type="button" className="btn-solid publish-trigger" disabled={!!apiError || !!rangeError || !exercises.length || !topic.trim() || busy || studentCount == null} onClick={() => setShowPublish(true)}>{t('학습 범위 확정하고 게시 →')}</button>}<p className="autosave-note">{busy ? t('최대 2분까지 걸릴 수 있어요. 창을 닫지 말고 기다려 주세요.') : t('작성 중인 내용은 자동 저장됩니다.')}</p></div>}
