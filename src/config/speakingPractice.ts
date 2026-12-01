@@ -1,3 +1,4 @@
+import type { MockReviewResult } from './learning';
 export type SpeakingPracticeQuestion = {
   id: string;
   label: string;
@@ -9,6 +10,7 @@ export type SpeakingPracticeQuestion = {
   options?: string[];
   answer: string;
   explanation: string;
+  mockResult?: MockReviewResult;
 };
 
 export const SPEAKING_PRACTICE_QUESTIONS: SpeakingPracticeQuestion[] = [
@@ -21,7 +23,8 @@ export const SPEAKING_PRACTICE_QUESTIONS: SpeakingPracticeQuestion[] = [
     responseType: 'text',
     placeholder: '한국어로 짧게 적어 보세요',
     answer: '집에 발코니가 있는지 물었어요.',
-    explanation: 'A sua casa tem uma varanda?',
+    explanation: '에코는 A sua casa tem uma varanda?(당신 집에 발코니가 있나요?)라고 물었어요. 잘한 점: 질문의 핵심 단어 varanda를 알아들었어요.',
+    mockResult: { status: 'correct', myAnswer: '집에 발코니가 있는지 물었어요.' },
   },
   {
     id: 'write-living-room',
@@ -32,7 +35,8 @@ export const SPEAKING_PRACTICE_QUESTIONS: SpeakingPracticeQuestion[] = [
     responseType: 'text',
     placeholder: '여기에 답을 적어 보세요',
     answer: 'Eu assisto à televisão na sala de estar.',
-    explanation: '거실에서 하는 활동을 한 문장에 담아요.',
+    explanation: '질문이 거실(sala de estar)에서 하는 일을 묻고 있어요. 답에도 na sala de estar를 넣어 장소를 분명히 해요.',
+    mockResult: { status: 'skipped', myAnswer: '' },
   },
   {
     id: 'speak-garden',
@@ -42,7 +46,8 @@ export const SPEAKING_PRACTICE_QUESTIONS: SpeakingPracticeQuestion[] = [
     prompt: 'Como é o seu jardim?',
     responseType: 'recording',
     answer: 'O meu jardim é grande.',
-    explanation: 'Como é o seu jardim?',
+    explanation: 'Como é o seu jardim?(정원은 어때요?)에는 정원의 특징을 말해요. jardim은 남성 명사라 형용사도 남성형으로 맞춰요.',
+    mockResult: { status: 'partial', myAnswer: 'O meu jardim é grandes.', corrected: 'O meu jardim é grande.', feedback: '형용사의 수만 고치면 정답이에요.' },
   },
   {
     id: 'read-balcony',
@@ -52,7 +57,8 @@ export const SPEAKING_PRACTICE_QUESTIONS: SpeakingPracticeQuestion[] = [
     prompt: 'A minha varanda é estreita.',
     responseType: 'recording',
     answer: 'A minha varanda é estreita.',
-    explanation: '제시된 단어를 빠뜨리지 않고 문장을 읽어요.',
+    explanation: '받아쓰기에서 estreita가 다른 단어로 들렸어요. 끝소리 -ta를 또렷하게 읽어 보세요.',
+    mockResult: { status: 'wrong', myAnswer: 'A minha varanda é estrela.', feedback: '발음이 다르게 들린 단어를 확인해 보세요.' },
   },
   {
     id: 'choose-bedroom',
@@ -63,6 +69,6 @@ export const SPEAKING_PRACTICE_QUESTIONS: SpeakingPracticeQuestion[] = [
     responseType: 'choice',
     options: ['É grande.', 'Está limpo.', 'No quarto.'],
     answer: 'No quarto.',
-    explanation: 'Onde는 장소를 묻는 표현이에요.',
+    explanation: 'Onde는 "어디에서"를 묻는 표현이라 장소로 답해요. No quarto는 "방에서"라는 뜻이에요.',
   },
 ];

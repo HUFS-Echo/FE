@@ -140,8 +140,9 @@ async function startAttempt(setId: number | string | undefined, subject: Subject
 }
 
 // ───────────────────────── 목(mock) ─────────────────────────
+const mockSourceFor = (setId: number) => setId % 10 === 2 ? WRITING_READING_QUESTIONS : setId % 10 === 3 ? SPEAKING_PRACTICE_QUESTIONS : READING_QUESTIONS;
 function questionsFor(setId: number): Question[] {
-  const source = setId % 10 === 2 ? WRITING_READING_QUESTIONS : setId % 10 === 3 ? SPEAKING_PRACTICE_QUESTIONS : READING_QUESTIONS;
+  const source = mockSourceFor(setId);
   const grammarFormats = ['FORM_WRITE', 'FILL_BLANK', 'FIX_PART', 'REWRITE', 'MULTIPLE_CHOICE'] as const;
   const writingFormats = ['FIND_INFO', 'FIND_PURPOSE', 'WRITE_REQUIRED', 'REPLY', 'MULTIPLE_CHOICE'] as const;
   const speakingFormats = ['LISTEN', 'REPLY_LINE', 'SPEAK', 'READ_ALOUD', 'MULTIPLE_CHOICE'] as const;
@@ -151,6 +152,8 @@ function questionsFor(setId: number): Question[] {
     const audio = 'responseType' in item && item.responseType === 'recording';
     return {
       questionId: setId * 10 + index + 1,
+      // 목 문항 id(서버의 itemId 역할). 부분 교정 표시를 위해 목 교정 목록과 연결합니다.
+      itemId: item.id,
       format,
       sentence: item.prompt,
       choices: item.options ?? null,
@@ -166,14 +169,26 @@ function questionsFor(setId: number): Question[] {
   });
 }
 const MOCK_DEFAULT_SET: Record<SubjectId, number> = { grammar: 1, writing: 2, speaking: 3 };
+/**
+ * 목 채점. 서술형·녹음 문항은 화면 확인용으로 config의 mockResult(정답·오답·부분 교정·답 안 함)를 그대로 쓰고,
+ * 객관식은 실제로 고른 보기로 채점합니다. 부분 교정 문항은 서버처럼 corrections에 교정을 함께 담아요.
+ */
 function mockSubmit(set: PracticeSet, answers: PracticeAnswer[], elapsedSeconds: number): SubmitResponse {
+  const source = typeof set.setId === 'number' ? mockSourceFor(set.setId) : [];
+  const corrections: NonNullable<SubmitResponse['corrections']> = [];
   const results = set.questions.map((question, index) => {
     const given = answers.find((item) => item.questionId === question.questionId);
+    const plan = given?.choice ? undefined : source[index]?.mockResult;
+    const base = { questionId: question.questionId, number: index + 1, format: question.format, formatLabel: question.typeLabel ?? '문제 풀이', answer: question.answer, explanation: question.explanation ?? '정답과 표현을 확인해 보세요.' };
+    if (plan) {
+      if (plan.status === 'partial' && question.itemId) corrections.push({ correctionId: index + 1, itemId: question.itemId, tag: question.typeLabel ?? '교정', original: plan.myAnswer, corrected: plan.corrected ?? question.answer, explanation: question.explanation ?? '' });
+      return { ...base, myAnswer: plan.myAnswer, correct: plan.status === 'correct', ...(plan.feedback ? { feedback: plan.feedback } : {}) };
+    }
     const myAnswer = given?.audio ? '(녹음 답변)' : given?.choice ?? given?.text ?? '';
     const correct = given?.audio ? true : myAnswer.toLocaleLowerCase() === question.answer.toLocaleLowerCase();
-    return { questionId: question.questionId, number: index + 1, format: question.format, formatLabel: question.typeLabel ?? '문제 풀이', myAnswer, correct, answer: question.answer, explanation: question.explanation ?? '정답과 표현을 확인해 보세요.' };
+    return { ...base, myAnswer, correct, ...(!correct && myAnswer ? { feedback: '고른 보기와 정답을 비교해 보세요.' } : {}) };
   });
-  return { results, summary: { correctCount: results.filter((result) => result.correct).length, total: results.length, elapsedMinutes: Math.max(1, Math.round(elapsedSeconds / 60)) } };
+  return { results, summary: { correctCount: results.filter((result) => result.correct).length, total: results.length, elapsedMinutes: Math.max(1, Math.round(elapsedSeconds / 60)) }, ...(corrections.length ? { corrections } : {}) };
 }
 
 // ───────────────────────── 공개 API ─────────────────────────

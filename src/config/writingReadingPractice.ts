@@ -1,3 +1,4 @@
+import type { MockReviewResult } from './learning';
 export type WritingReadingQuestion = {
   id: string;
   label: string;
@@ -10,6 +11,7 @@ export type WritingReadingQuestion = {
   options?: string[];
   answer: string;
   explanation: string;
+  mockResult?: MockReviewResult;
 };
 
 export const WRITING_READING_QUESTIONS: WritingReadingQuestion[] = [
@@ -23,7 +25,8 @@ export const WRITING_READING_QUESTIONS: WritingReadingQuestion[] = [
     responseType: 'text',
     placeholder: '여기에 답을 적어 보세요',
     answer: '베란다와 거실',
-    explanation: 'varanda는 베란다, sala de estar는 거실이에요.',
+    explanation: 'varanda는 베란다, sala de estar는 거실이에요. 잘한 점: 글에 나온 두 곳을 모두 찾아 적었어요.',
+    mockResult: { status: 'correct', myAnswer: '베란다와 거실' },
   },
   {
     id: 'museum-purpose',
@@ -35,7 +38,8 @@ export const WRITING_READING_QUESTIONS: WritingReadingQuestion[] = [
     responseType: 'text',
     placeholder: '여기에 답을 적어 보세요',
     answer: '리스본의 국립 타일 박물관을 방문하도록 권하기',
-    explanation: 'Venha conhecer는 방문을 권하는 표현이에요.',
+    explanation: 'Venha conhecer는 "와서 알아보세요"라는 뜻으로 방문을 권하는 표현이에요. 타일의 역사는 박물관에서 볼 수 있는 내용이지 글을 쓴 목적은 아니에요.',
+    mockResult: { status: 'wrong', myAnswer: '타일의 역사를 설명하려고', feedback: '글쓴이가 독자에게 무엇을 하라고 권하는지 다시 읽어 보세요.' },
   },
   {
     id: 'describe-a-room',
@@ -47,7 +51,8 @@ export const WRITING_READING_QUESTIONS: WritingReadingQuestion[] = [
     responseType: 'text',
     placeholder: '여기에 답을 적어 보세요',
     answer: 'O meu quarto é pequeno.',
-    explanation: '공간과 크기·모양 등의 특징을 함께 썼는지 살펴보세요.',
+    explanation: 'quarto는 남성 명사라서 형용사도 남성형 pequeno로 맞춰요. 잘한 점: 공간(quarto)과 특징(pequeno)을 한 문장에 모두 담았어요.',
+    mockResult: { status: 'partial', myAnswer: 'O meu quarto é pequena.', corrected: 'O meu quarto é pequeno.', feedback: '형용사의 성만 고치면 정답이에요.' },
   },
   {
     id: 'reply-about-snack',
@@ -59,7 +64,8 @@ export const WRITING_READING_QUESTIONS: WritingReadingQuestion[] = [
     responseType: 'text',
     placeholder: '여기에 답을 적어 보세요',
     answer: 'Eu preparo o lanche na cozinha.',
-    explanation: '질문에서 묻는 장소를 답장에 넣어요.',
+    explanation: '질문(Em que cômodo…?)이 장소를 묻고 있으니 답장에 na cozinha처럼 장소를 넣어요.',
+    mockResult: { status: 'skipped', myAnswer: '' },
   },
   {
     id: 'azulejo-blue',
@@ -71,6 +77,6 @@ export const WRITING_READING_QUESTIONS: WritingReadingQuestion[] = [
     responseType: 'choice',
     options: ['하늘과 바다', '바다와 숲', '하늘과 강'],
     answer: '하늘과 바다',
-    explanation: 'céu는 하늘, mar는 바다예요.',
+    explanation: 'céu는 하늘, mar는 바다예요. o azul representa o céu e o mar 부분에서 찾을 수 있어요.',
   },
 ];
