@@ -98,9 +98,10 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
 }
 
 export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }: Props) {
-  const { t, language } = useProfessorLanguage();
-  const profileApi = useApi(() => getMe(), [session.email]);
-  const coursesApi = useApi(() => getProfessorCourses(), [session.email]);
+  const { t, language, serverTextVersion } = useProfessorLanguage();
+  const profileApi = useApi(() => getMe(), [session.email, serverTextVersion]);
+  const coursesApi = useApi(() => getProfessorCourses(), [session.email, serverTextVersion]);
+  // 자료 목록은 교수가 올린 PDF 파일명이라 언어와 무관해서 재조회하지 않습니다.
   const materialsApi = useApi(() => getMaterials(), []);
   const [edit, setEdit] = useState(false);
   const [profName, setProfName] = useState(session.name);
@@ -121,7 +122,7 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
       onSessionUpdate({ ...session, name: profName, department: profDepartment, room });
       onToast(t('교수 프로필을 저장했어요.'));
       setEdit(false);
-    } catch (error) { onToast(error instanceof Error ? error.message : '프로필을 저장하지 못했어요.'); }
+    } catch (error) { onToast(error instanceof Error ? error.message : t('프로필을 저장하지 못했어요.')); }
     finally { setSaving(false); }
   }
   async function viewMaterial(materialId: number) {
@@ -131,7 +132,7 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
       const url = await getMaterialFileUrl(materialId);
       if (tab) tab.location.href = url; else window.open(url, '_blank');
       window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
-    } catch (error) { tab?.close(); onToast(error instanceof Error ? error.message : '강의자료를 열지 못했어요.'); }
+    } catch (error) { tab?.close(); onToast(error instanceof Error ? error.message : t('강의자료를 열지 못했어요.')); }
   }
   async function removeMaterial(materialId: number, fileName: string, used: number) {
     // 주차에서 쓰는 중인 자료는 서버가 409로 막아요. 지울 수 있는 것처럼 물어보지 않고 먼저 안내합니다.
@@ -139,29 +140,34 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
       onToast(language === 'en' ? `${used} learning scope(s) use this material. Unlink it from those weeks first.` : `학습 범위 ${used}개에서 사용 중인 자료예요. 먼저 그 주차에서 연결을 떼 주세요.`);
       return;
     }
-    if (!window.confirm(`${fileName}을 삭제할까요?`)) return;
+    if (!window.confirm(language === 'en' ? `Delete ${fileName}?` : `${fileName}을 삭제할까요?`)) return;
     try { await deleteMaterial(materialId); materialsApi.retry(); onToast(t('강의자료를 삭제했어요.')); }
-    catch (error) { onToast(error instanceof Error ? error.message : '강의자료를 삭제하지 못했어요.'); }
+    catch (error) { onToast(error instanceof Error ? error.message : t('강의자료를 삭제하지 못했어요.')); }
   }
   async function addMaterial(file?: File) {
     if (!file) return;
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) { onToast(t('PDF 파일만 올릴 수 있어요.')); return; }
     setUploading(true);
     try { await uploadMaterial(file); materialsApi.retry(); onToast(t('강의자료를 올렸어요.')); }
-    catch (error) { onToast(error instanceof Error ? error.message : '강의자료를 올리지 못했어요.'); }
+    catch (error) { onToast(error instanceof Error ? error.message : t('강의자료를 올리지 못했어요.')); }
     finally { setUploading(false); }
   }
   const displayProfile = profileApi.data;
   const professorSession: Session = { ...session, name: displayProfile?.name ?? profName, department: displayProfile?.department ?? profDepartment, room: displayProfile?.room ?? room };
   const courses = coursesApi.data?.courses ?? [];
   const materials = materialsApi.data?.materials ?? [];
+  // 수강생 수가 끼어 있어 사전 키로는 번역할 수 없어서 언어별로 직접 조립합니다.
+  const currentSection = coursesApi.data?.current;
+  const currentSectionSize = courses.find((item) => item.courseId === currentSection?.courseId)?.sections.find((section) => section.sectionId === currentSection?.sectionId)?.studentCount ?? 0;
+  const sectionNo = currentSection?.sectionId === 1 ? '01' : '02';
+  const sectionSummary = language === 'en' ? `Section ${sectionNo} · ${currentSectionSize} students` : `${sectionNo}분반 · 수강생 ${currentSectionSize}명`;
   return <div className="profile-page"><ProfileHeader session={professorSession} role="PROFESSOR PROFILE" t={t} /><div className="profile-columns"><div className="profile-column">
     <Section title={t('프로필')} desc={t('학생에게 표시되는 담당 교수 정보예요.')}>
       {profileApi.loading && <ApiLoadingState label={t('프로필을 불러오는 중…')} />}{profileApi.error && <ApiErrorState error={profileApi.error} onRetry={profileApi.retry} />}
-      <div className="profile-data-grid"><label>이름<input disabled={!edit} value={profName} onChange={(event) => setProfName(event.target.value)} /></label><label>학교 메일<input disabled value={displayProfile?.email ?? session.email} /></label><label>{t('소속 학과')}<input disabled={!edit} value={profDepartment} onChange={(event) => setProfDepartment(event.target.value)} /></label><label>{t('연구실 · 면담 시간')}<input disabled={!edit} value={room} onChange={(event) => setRoom(event.target.value)} /></label></div>
-      <button className="btn-ghost" disabled={saving} onClick={() => edit ? void saveProfile() : setEdit(true)}>{saving ? t('저장 중…') : edit ? '변경 저장' : t('프로필 수정')}</button>
+      <div className="profile-data-grid"><label>{t('이름')}<input disabled={!edit} value={profName} onChange={(event) => setProfName(event.target.value)} /></label><label>{t('학교 메일')}<input disabled value={displayProfile?.email ?? session.email} /></label><label>{t('소속 학과')}<input disabled={!edit} value={profDepartment} onChange={(event) => setProfDepartment(event.target.value)} /></label><label>{t('연구실 · 면담 시간')}<input disabled={!edit} value={room} onChange={(event) => setRoom(event.target.value)} /></label></div>
+      <button className="btn-ghost" disabled={saving} onClick={() => edit ? void saveProfile() : setEdit(true)}>{saving ? t('저장 중…') : edit ? t('변경 저장') : t('프로필 수정')}</button>
     </Section>
-    <Section title={t('담당 과목 관리')} desc={coursesApi.data ? t(`${coursesApi.data.current.sectionId === 1 ? '01' : '02'}분반 · 수강생 ${courses.find((item) => item.courseId === coursesApi.data?.current.courseId)?.sections.find((section) => section.sectionId === coursesApi.data?.current.sectionId)?.studentCount ?? 0}명`) : t('담당 과목 정보예요.')}>
+    <Section title={t('담당 과목 관리')} desc={coursesApi.data ? sectionSummary : t('담당 과목 정보예요.')}>
       {coursesApi.loading ? <ApiLoadingState label={t('담당 과목을 불러오는 중…')} /> : coursesApi.error ? <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry} /> : courses.length === 0 ? <ApiEmptyState message={t('담당 과목이 없어요.')} /> : <div className="course-profile-list">{courses.map((course) => <article key={course.courseId}><div><b>{t(course.title)}</b><span>{t(course.typeLabel)} · {course.sections.filter((section) => section.studentCount > 0).map((section) => `${t(section.name)} · ${section.studentCount}명`).join(' / ')}</span><small>{course.sections[0]?.classCode ? `${t('수업 코드 · ')}${course.sections[0].classCode}` : t('수업 코드 정보 없음')}</small></div></article>)}</div>}
     </Section>
   </div><div className="profile-column">
@@ -169,6 +175,6 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
       {materialsApi.loading ? <ApiLoadingState label={t('강의자료를 불러오는 중…')} /> : materialsApi.error ? <ApiErrorState error={materialsApi.error} onRetry={materialsApi.retry} /> : <div className="file-list">{materials.length ? materials.map((file) => { const uploadedDate = file.uploadedAt?.slice(5, 10).replace('-', '.') ?? '—'; return <article key={file.materialId}><span className="pdf-icon">PDF</span><div><b>{file.fileName}</b><small>{language === 'en' ? `${file.pageCount} pages · Used by ${file.usedScopeCount ?? 0} scopes · Uploaded ${uploadedDate}` : `${file.pageCount}쪽 · 사용 중인 범위 ${file.usedScopeCount ?? 0}개 · ${uploadedDate} 업로드`}</small></div>{!USE_MOCK && file.fileUrl && <button onClick={() => void viewMaterial(file.materialId)}>{t('보기')}</button>}<button onClick={() => void removeMaterial(file.materialId, file.fileName, file.usedScopeCount ?? 0)}>{t('삭제')}</button></article>; }) : <ApiEmptyState message={t('저장된 강의자료가 없어요.')} />}</div>}
       <label className="btn-ghost upload-label">{uploading ? t('올리는 중…') : t('＋ 새 PDF 올리기')}<input type="file" accept="application/pdf" disabled={uploading} onChange={(event) => { void addMaterial(event.target.files?.[0]); event.target.value = ''; }} /></label>
     </Section>
-    <Section title="계정"><button className="btn-danger" onClick={onLogout}>로그아웃</button></Section>
+    <Section title={t('계정')}><button className="btn-danger" onClick={onLogout}>{t('로그아웃')}</button></Section>
   </div></div></div>;
 }

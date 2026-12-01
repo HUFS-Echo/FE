@@ -6,12 +6,20 @@ type ProfessorLanguageContextValue = {
   language: ProfessorLanguage;
   setLanguage: Dispatch<SetStateAction<ProfessorLanguage>>;
   t: (text: string) => string;
+  /**
+   * 서버가 언어에 맞춰 내려 주는 텍스트(과목 제목·AI 분석 문장·오류 태그 등)를 다시 받아야 할 때 1씩 올라갑니다.
+   * 서버는 요청 헤더가 아니라 토큰에 담긴 언어를 보기 때문에, 언어를 바꾼 직후가 아니라
+   * `PATCH /users/me` → `POST /auth/refresh`가 끝난 뒤에 올려야 새 언어로 받을 수 있어요.
+   * 서버 텍스트를 쓰는 화면은 이 값을 `useApi` 의존성에 넣어 재조회합니다.
+   */
+  serverTextVersion: number;
 };
 
 export const ProfessorLanguageContext = createContext<ProfessorLanguageContextValue>({
   language: 'ko',
   setLanguage: () => undefined,
   t: (text) => text,
+  serverTextVersion: 0,
 });
 
 const english: Record<string, string> = {
@@ -82,7 +90,7 @@ const english: Record<string, string> = {
   '발음·강세': 'Pronunciation · Stress',
   '응답 이어가기': 'Keeping a Conversation Going',
   '관사 선택': 'Article Selection',
-  '선택한 분반의 시연 학생 기록이 아직 없어요.': 'There are no demo student records for this section yet.',
+  '선택한 분반의 학생 기록이 아직 없어요.': 'There are no student records for this section yet.',
   '학생 데이터는 수업 지원 목적으로만 사용되며, 시범 사용에 동의한 학생만 표시돼요.': 'Student data is used only to support teaching; only students who agreed to participate in the demo are shown.',
   '학습 범위 목록': 'Learning Scope List',
   '총': 'Total',
@@ -117,6 +125,9 @@ const english: Record<string, string> = {
   '글자를 선택할 수 있는 PDF여야 출제됩니다. 파일은 20MB까지 올릴 수 있어요.': 'Exercises can only be generated from a PDF with selectable text. Files can be up to 20MB.',
   '시작 쪽': 'Start page',
   '끝 쪽': 'End page',
+  '주차 제목': 'Week title',
+  '주차 제목을 입력해 주세요.': 'Enter a title for this week.',
+  '예: 부정관사와 성·수 일치': 'e.g. Indefinite articles and gender/number agreement',
   '게시 기간': 'Publishing period',
   '지난 분석': 'Previous analysis',
   '문제 미리보기': 'Question preview',
@@ -206,7 +217,7 @@ const english: Record<string, string> = {
   '✦ AI로 연습 만들기': '✦ Create Exercises with AI',
   'PDF 파일만 선택할 수 있어요.': 'Only PDF files can be selected.',
   'PDF를 브라우저 미리보기로 불러왔어요. (데모)': 'PDF loaded in the browser preview. (Demo)',
-  'AI가 연습 예시를 만들었어요. (데모)': 'AI created exercise examples. (Demo)',
+  'AI가 연습 예시를 만들었어요.': 'AI created exercise examples.',
   '학생 화면 미리보기': 'Student Preview',
   '이번 주 범위': 'This Week’s Scope',
   '첫 연습 세트': 'First Exercise Set',
@@ -251,7 +262,7 @@ const english: Record<string, string> = {
   '상위만 보기': 'Show Top Items',
   '추가 오답 예시': 'Additional Incorrect Examples',
   '다음 수업에 반영': 'Use in Next Class',
-  '02분반 취약점 데이터가 아직 없어요': 'There is no weakness data for Section 02 yet.',
+  '02분반 취약점 데이터가 아직 없어요.': 'There is no weakness data for Section 02 yet.',
   '데이터가 준비되면 주차별 리포트가 표시됩니다.': 'Weekly reports will appear when data is available.',
   '관사와 명사의 성·수 일치': 'Article and Noun Gender/Number Agreement',
   '전치사 축약 em + a / a + a': 'Preposition Contractions em + a / a + a',
@@ -362,6 +373,48 @@ const english: Record<string, string> = {
   '연습 편집': 'Edit practice',
   '학습 범위 게시 확인': 'Confirm scope publication',
   '＋ 새 PDF 올리기': '＋ Upload a new PDF',
+
+  // 불러오는 중·빈 상태·토스트 문구. 화면 대부분이 영어인데 이 문구들만 한국어로 튀어서 따로 모아 뒀어요.
+  '불러오는 중…': 'Loading…',
+  '교수 과목 필터를 불러오는 중…': 'Loading course filters…',
+  '학습 현황을 불러오는 중…': 'Loading learning overview…',
+  '신고 건수를 불러오는 중…': 'Loading report counts…',
+  '학생 기록을 불러오는 중…': 'Loading student records…',
+  '학습 범위를 불러오는 중…': 'Loading learning scope…',
+  '학습 범위 정보를 불러오는 중…': 'Loading scope information…',
+  '강의자료를 불러오는 중…': 'Loading course materials…',
+  '문제 유형을 불러오는 중…': 'Loading exercise types…',
+  '주간 오류 데이터를 불러오는 중…': 'Loading weekly error data…',
+  '신고 목록을 불러오는 중…': 'Loading reports…',
+  '품질 정보를 불러오는 중…': 'Loading quality data…',
+  '프로필을 불러오는 중…': 'Loading profile…',
+  '담당 과목을 불러오는 중…': 'Loading your courses…',
+  '강의자료를 올리는 중…': 'Uploading course material…',
+  '올리는 중…': 'Uploading…',
+  '저장 중…': 'Saving…',
+  '게시하는 중…': 'Publishing…',
+  '과목·분반·주차별 데이터를 살펴보는 중입니다.': 'Reviewing data by course, section, and week.',
+  '지금 수강할 수 있는 자료가 없습니다': 'No course materials are available right now',
+  '표시할 학생 기록이 아직 없어요.': 'There are no student records to show yet.',
+  '선택한 조건의 취약점 데이터가 아직 없어요.': 'There is no weakness data for the selected filters yet.',
+  '선택한 조건의 분석 결과가 아직 없어요.': 'There are no analysis results for the selected filters yet.',
+  '품질 데이터가 아직 없어요.': 'There is no quality data yet.',
+  '등록된 강의자료가 없어요. PDF를 올려 주세요.': 'No course materials yet. Please upload a PDF.',
+  '저장된 강의자료가 없어요.': 'No course materials saved.',
+  '선택할 수 있는 문제 유형이 없어요.': 'No exercise types are available.',
+  '담당 과목이 없어요.': 'You have no assigned courses.',
+  '담당 과목 정보예요.': 'Your assigned courses.',
+  '수업 코드 정보 없음': 'No class code',
+  '✦ AI로 연습 다시 만들기': '✦ Recreate Exercises with AI',
+  '교수 프로필을 저장했어요.': 'Professor profile saved.',
+  '강의자료를 올렸어요.': 'Course material uploaded.',
+  '강의자료를 삭제했어요.': 'Course material deleted.',
+  '프로필을 저장하지 못했어요.': 'We couldn’t save your profile.',
+  '강의자료를 열지 못했어요.': 'We couldn’t open the course material.',
+  '강의자료를 삭제하지 못했어요.': 'We couldn’t delete the course material.',
+  '강의자료를 올리지 못했어요.': 'We couldn’t upload the course material.',
+  '신고를 처리하지 못했어요.': 'We couldn’t resolve the report.',
+  '신고 처리를 되돌리지 못했어요.': 'We couldn’t undo the report resolution.',
 };
 
 export function translateProfessorText(language: ProfessorLanguage, text: string): string {
