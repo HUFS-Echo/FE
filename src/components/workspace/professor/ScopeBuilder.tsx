@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { getExerciseTypes, getProfessorCourses } from '../../../api/profCourses';
 import { getMaterials, uploadMaterial } from '../../../api/materials';
-import { MAX_SCOPE_PAGES, createScope, generateExercises as requestExercises, getScope, getScopes, pageRangeIssue, publishScope, updateScope } from '../../../api/scopes';
+import { createScope, generateExercises as requestExercises, getScope, getScopes, pageRangeIssue, publishScope, updateScope } from '../../../api/scopes';
 import { ApiError } from '../../../api/client';
 import type { ExerciseType, Material, ProfCourses, Question, ScopeList, ScopeStatus } from '../../../api/types';
 import { useApi, ApiEmptyState, ApiErrorState, ApiLoadingState } from '../../../api/useApi';
@@ -62,12 +62,11 @@ export function ScopeBuilder({ onNavigate, onToast, editScopeId, externalError, 
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const previewExercises = showAll ? exercises : exercises.slice(0, 3);
   const pageCount = selectedMaterial?.pageCount ?? 0;
-  // 서버와 같은 규칙(1쪽부터, 시작 ≤ 끝, 최대 10쪽, 자료 쪽수 이내)으로 먼저 걸러 줍니다.
+  // 서버와 같은 규칙(1쪽부터, 시작 ≤ 끝, 자료 쪽수 이내)으로 먼저 걸러 줍니다.
   const rangeIssue = pageRangeIssue(from, to, pageCount);
   const rangeError = !rangeIssue ? ''
     : rangeIssue === 'BELOW_MIN' ? t('쪽 번호는 1쪽부터 선택할 수 있어요.')
     : rangeIssue === 'REVERSED' ? t('시작 쪽은 끝 쪽보다 클 수 없어요.')
-    : rangeIssue === 'TOO_MANY_PAGES' ? (language === 'en' ? `You can set up to ${MAX_SCOPE_PAGES} pages at a time.` : `최대 ${MAX_SCOPE_PAGES}쪽까지 설정할 수 있어요.`)
     : language === 'en' ? `Choose a page between 1 and ${pageCount} in the PDF.` : `PDF의 1–${pageCount}쪽 범위에서 선택해 주세요.`;
   const selectedCourseData = professorCoursesApi.data?.courses.find((course) => course.courseId === courseId);
   const selectedWeekData = selectedCourseData?.weeks.find((item) => item.week === week);
@@ -220,7 +219,7 @@ export function ScopeBuilder({ onNavigate, onToast, editScopeId, externalError, 
           {/* 스캔(이미지) PDF는 업로드는 되지만 출제 단계에서 막힙니다. */}
           <small className="pdf-drop-note">{t('글자를 선택할 수 있는 PDF여야 출제됩니다. 파일은 20MB까지 올릴 수 있어요.')}</small>
         </div>
-        <div className="prof-card scope-step"><div className="scope-step__title"><i>2</i><div><b>{t('주차·쪽 범위')}</b><small>{!selectedMaterial ? t('먼저 강의자료를 골라 주세요.') : pageCount > 0 ? (language === 'en' ? `Up to ${MAX_SCOPE_PAGES} pages within the PDF's ${pageCount} pages.` : `PDF ${pageCount}쪽 안에서 최대 ${MAX_SCOPE_PAGES}쪽까지 정할 수 있어요.`) : (language === 'en' ? `Choose up to ${MAX_SCOPE_PAGES} pages.` : `최대 ${MAX_SCOPE_PAGES}쪽까지 정할 수 있어요.`)}</small></div></div>
+        <div className="prof-card scope-step"><div className="scope-step__title"><i>2</i><div><b>{t('주차·쪽 범위')}</b><small>{!selectedMaterial ? t('먼저 강의자료를 골라 주세요.') : pageCount > 0 ? (language === 'en' ? `Choose any range within the PDF's ${pageCount} pages.` : `PDF ${pageCount}쪽 안에서 원하는 범위를 정해요.`) : t('원하는 쪽 범위를 정해요.')}</small></div></div>
           <label className="form-label">{t('주차')}<select value={week} onChange={(event) => { const value = Number(event.target.value); setWeek(value); setFilters((current) => ({ ...current, week: value })); }}>{(selectedCourseData?.weeks ?? []).map((item) => <option key={item.week} value={item.week}>{language === 'en' ? `Week ${item.week} · ${getScopeStatusLabel(item.status, language)}` : `${item.week}주차 · ${getScopeStatusLabel(item.status, language)}`}</option>)}</select></label>
           {/* 자료를 고르지 않으면 쪽 범위를 정할 수 없어요(어떤 PDF의 몇 쪽인지 알 수 없어서요). */}
           <div className="page-range-fields"><PageNumberInput label={t('시작 쪽')} value={from} onCommit={setFrom} disabled={!selectedMaterial}/><span>—</span><PageNumberInput label={t('끝 쪽')} value={to} onCommit={setTo} disabled={!selectedMaterial}/></div>{rangeError && <p className="form-error">{rangeError}</p>}
