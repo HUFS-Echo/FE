@@ -4931,7 +4931,6 @@
 .grammar-answer__field input:disabled { opacity: 1; }
 .grammar-answer__field.is-correct { border-color: #72ad92; background: #f5fbf7; }
 .grammar-answer__field.is-wrong { border-color: #d9a6a0; background: #fff9f8; }
-.grammar-answer__suffix { order: 1; flex: none; padding-left: 20px; color: var(--grammar-teal); font-size: 15px; font-weight: 700; }
 .grammar-answer--choices { min-width: 0; margin: 0 0 28px; padding: 0; border: 0; }
 .grammar-answer--choices legend { float: left; }
 .grammar-answer--choices legend + .grammar-choice-list { clear: both; }
@@ -4988,7 +4987,6 @@
   .grammar-answer { margin-bottom: 23px; }
   .grammar-answer__field { min-height: 60px; }
   .grammar-answer__field input { height: 58px; padding-right: 14px; padding-left: 14px; font-size: 16px; }
-  .grammar-answer__suffix { padding-left: 14px; }
   .grammar-choice { min-height: 52px; }
   .grammar-feedback { grid-template-columns: 27px minmax(0, 1fr); gap: 9px; padding: 11px; }
   .grammar-feedback__mark { width: 26px; height: 26px; }
