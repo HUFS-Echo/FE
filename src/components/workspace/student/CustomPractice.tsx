@@ -21,7 +21,7 @@ export function CustomPractice({ practiceId, onBack }: Props) {
   const questions = useMemo(() => customApi.data?.questions ? mapQuestions(customApi.data.questions) : [], [customApi.data]);
   const week = customApi.data?.week ?? null;
   // 이 문제를 만든 교정(오답 줄): correctionId로 찾고, 없으면 같은 실수 유형(tag)의 교정을 씁니다.
-  const sourceApi = useApi(() => week === 'free' ? getCorrections({ freeOnly: true }) : week != null ? getCorrections({ week }) : Promise.resolve(null), [week]);
+  const sourceApi = useApi(() => week != null ? getCorrections({ week }) : Promise.resolve(null), [week]);
   const [index, setIndex] = useState(() => restoredProgress?.index ?? 0);
   const [checkedAnswers, setCheckedAnswers] = useState<Record<string, string>>(() => restoredProgress?.checkedAnswers ?? {});
   const [finished, setFinished] = useState(() => restoredProgress?.finished ?? false);

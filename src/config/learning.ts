@@ -4,6 +4,7 @@
  * The post-login student experience is a light "study desk" with navy accents.
  * All content here is mock data; swap the exported constants for API responses later.
  */
+import type { QuestionFormat } from '../api/types';
 
 export type SubjectId = 'grammar' | 'writing' | 'speaking';
 
@@ -400,8 +401,8 @@ export type HistoryItem = {
   explanation: string;
   repeat: number;
   subject: SubjectId;
-  /** 틀렸던 문제 정보(B8 프론트 제안 필드의 mock 값) */
-  questionType?: string;
+  /** 틀렸던 문제 정보(B8 questionType·instruction·prompt의 mock 값). questionType은 문항 형식 코드 */
+  questionType?: QuestionFormat;
   instruction?: string;
   prompt?: string;
   /** mock 전용: 이미 AI 오류로 신고한 교정 */
@@ -413,56 +414,56 @@ export type HistoryItem = {
 export const CORRECTION_HISTORY: HistoryItem[] = [
   {
     id: 'h1', date: '오늘', week: '3주차', subject: 'grammar',
-    questionType: '빈칸 채우기', instruction: '빈칸에 알맞은 부정관사를 쓰세요.', prompt: 'Eu quero ____ café.',
+    questionType: 'FILL_BLANK', instruction: '빈칸에 알맞은 부정관사를 쓰세요.', prompt: 'Eu quero ____ café.',
     original: 'Eu quero café.', corrected: 'Eu quero um café.', tag: '관사',
     explanation: 'café는 셀 수 있는 남성 명사라서 앞에 부정관사 um이 필요해요.', repeat: 3,
     practice: { instruction: '빈칸에 알맞은 형용사 형태를 고르세요.', sentence: 'A casa da Ana é muito ____.', choices: ['bonito', 'bonita', 'bonitos', 'bonitas'], answer: 'bonita', explanation: 'casa는 여성 명사라서 형용사도 여성형 bonita를 써요.' },
   },
   {
     id: 'h2', date: '오늘', week: '3주차', subject: 'writing', reported: true,
-    questionType: '문장 쓰기', instruction: '파티가 어땠는지 한 문장으로 쓰세요.', prompt: 'Como foi a festa?',
+    questionType: 'REPLY', instruction: '파티가 어땠는지 한 문장으로 쓰세요.', prompt: 'Como foi a festa?',
     original: 'A festa foi muito legal.', corrected: 'A festa foi muito divertida.', tag: '형용사 성 일치',
     explanation: 'festa는 여성 명사라서 형용사도 여성형 divertida로 맞춰요.', repeat: 1,
     practice: { instruction: '빈칸에 알맞은 관사를 고르세요.', sentence: 'Eu quero ____ água, por favor.', choices: ['um', 'uma', 'uns', 'umas'], answer: 'uma', explanation: 'água는 여성 단수 명사라서 부정관사 uma를 써요.' },
   },
   {
     id: 'h3', date: '어제', week: '3주차', subject: 'speaking',
-    questionType: '소리 내어 답하기', instruction: '어제 어디에 갔는지 말해 보세요.', prompt: 'Aonde você foi ontem?',
+    questionType: 'SPEAK', instruction: '어제 어디에 갔는지 말해 보세요.', prompt: 'Aonde você foi ontem?',
     original: 'Eu fui na festa.', corrected: 'Eu fui à festa.', tag: '전치사 축약',
     explanation: 'ir(가다) 뒤에는 전치사 a를 써요. a + a(festa의 관사)는 à로 축약돼요.', repeat: 2,
     practice: { instruction: '빈칸에 알맞은 표현을 고르세요.', sentence: 'Amanhã eu vou ____ praia.', choices: ['na', 'à', 'ao', 'a a'], answer: 'à', explanation: 'ir 뒤의 a와 여성 관사 a가 만나 à로 축약돼요.' },
   },
   {
     id: 'h4', date: '11.12', week: '2주차', subject: 'grammar',
-    questionType: '한 부분 고치기', instruction: '대괄호 안의 전치사를 알맞게 고쳐 쓰세요.', prompt: 'O café está [no] mesa.',
+    questionType: 'FIX_PART', instruction: '대괄호 안의 전치사를 알맞게 고쳐 쓰세요.', prompt: 'O café está [no] mesa.',
     original: 'O café está no mesa.', corrected: 'O café está na mesa.', tag: '전치사',
     explanation: 'mesa는 여성 명사라서 em + a = na를 써요.', repeat: 1,
     practice: { instruction: '빈칸에 알맞은 표현을 고르세요.', sentence: 'O livro está ____ cadeira.', choices: ['no', 'na', 'nos', 'em o'], answer: 'na', explanation: 'cadeira는 여성 명사라서 em + a = na를 써요.' },
   },
   {
     id: 'h5', date: '11.12', week: '2주차', subject: 'speaking',
-    questionType: '응답 한 줄 쓰기', instruction: '역이 어디에 있는지 한 문장으로 답하세요.', prompt: 'Onde fica a estação?',
+    questionType: 'REPLY_LINE', instruction: '역이 어디에 있는지 한 문장으로 답하세요.', prompt: 'Onde fica a estação?',
     original: 'A estação fica em frente o banco.', corrected: 'A estação fica em frente ao banco.', tag: '전치사',
     explanation: 'em frente 뒤에는 a가 와요. a + o는 ao로 축약돼요.', repeat: 0,
     practice: { instruction: '빈칸에 알맞은 표현을 고르세요.', sentence: 'O hotel fica ao lado ____ museu.', choices: ['de', 'do', 'da', 'no'], answer: 'do', explanation: 'ao lado de + o museu → do museu로 축약돼요.' },
   },
   {
     id: 'h6', date: '11.11', week: '2주차', subject: 'writing',
-    questionType: '필수 정보를 담아 쓰기', instruction: '친구가 마시고 싶은 것을 한 문장으로 쓰세요.', prompt: 'O que ela quer beber?',
+    questionType: 'WRITE_REQUIRED', instruction: '친구가 마시고 싶은 것을 한 문장으로 쓰세요.', prompt: 'O que ela quer beber?',
     original: 'Ela quer um água.', corrected: 'Ela quer uma água.', tag: '관사',
     explanation: 'água는 여성 명사라서 uma를 써요.', repeat: 2,
     practice: { instruction: '빈칸에 알맞은 관사를 고르세요.', sentence: 'Nós queremos ____ sumo de laranja.', choices: ['um', 'uma', 'uns', 'umas'], answer: 'um', explanation: 'sumo는 남성 단수 명사라서 um을 써요.' },
   },
   {
     id: 'h7', date: '11.05', week: '1주차', subject: 'grammar',
-    questionType: '형태 쓰기', instruction: '주어 nós에 맞게 동사 ser를 써서 문장을 완성하세요.', prompt: 'Nós ____ estudantes.',
+    questionType: 'FORM_WRITE', instruction: '주어 nós에 맞게 동사 ser를 써서 문장을 완성하세요.', prompt: 'Nós ____ estudantes.',
     original: 'Nós é estudantes.', corrected: 'Nós somos estudantes.', tag: '동사 활용',
     explanation: 'ser는 주어 nós와 함께 쓰면 somos로 변해요.', repeat: 0,
     practice: { instruction: '빈칸에 알맞은 ser의 형태를 고르세요.', sentence: 'Eles ____ do Brasil.', choices: ['é', 'são', 'somos', 'sou'], answer: 'são', explanation: 'eles(그들)와 함께 쓰는 ser의 현재형은 são예요.' },
   },
   {
     id: 'h8', date: '11.04', week: '1주차', subject: 'writing',
-    questionType: '자기소개 쓰기', instruction: '어느 나라에서 왔는지 한 문장으로 소개하세요.', prompt: 'De onde você é?',
+    questionType: 'WRITE_REQUIRED', instruction: '어느 나라에서 왔는지 한 문장으로 소개하세요.', prompt: 'De onde você é?',
     original: 'Eu sou de Coreia.', corrected: 'Eu sou da Coreia.', tag: '전치사 축약',
     explanation: 'Coreia는 여성 명사라서 de + a = da로 써요.', repeat: 1,
     practice: { instruction: '빈칸에 알맞은 표현을 고르세요.', sentence: 'O João é ____ Portugal.', choices: ['de', 'do', 'da', 'dos'], answer: 'de', explanation: 'Portugal은 관사 없이 쓰는 나라 이름이라 de만 써요.' },
@@ -470,14 +471,14 @@ export const CORRECTION_HISTORY: HistoryItem[] = [
   // 자유 연습에서 나온 교정(주차 없음). 주차 탭에는 섞이지 않고 "자유 연습" 탭에만 보여요.
   {
     id: 'h9', date: '어제', week: '자유 연습', subject: 'writing',
-    questionType: '자유 쓰기', instruction: '쓰고 싶은 문장을 자유롭게 써 보세요.', prompt: 'O que você fez no fim de semana?',
+    questionType: 'REPLY', instruction: '쓰고 싶은 문장을 자유롭게 써 보세요.', prompt: 'O que você fez no fim de semana?',
     original: 'Eu vai ao parque com minha amiga.', corrected: 'Eu fui ao parque com minha amiga.', tag: '과거형',
     explanation: '지난 주말에 한 일이라 ir의 과거형 fui를 써요.', repeat: 0,
     practice: { instruction: '빈칸에 알맞은 ir의 과거형을 고르세요.', sentence: 'Ontem eu ____ ao cinema.', choices: ['vou', 'fui', 'foi', 'vai'], answer: 'fui', explanation: 'ontem(어제)은 지난 일이라 ir의 과거형 fui를 써요.' },
   },
   {
     id: 'h10', date: '11.18', week: '자유 연습', subject: 'speaking',
-    questionType: '자유 말하기', instruction: '질문에 자유롭게 답해 보세요.', prompt: 'Qual é a sua comida favorita?',
+    questionType: 'SPEAK', instruction: '질문에 자유롭게 답해 보세요.', prompt: 'Qual é a sua comida favorita?',
     original: 'A minha comida favorito é bibimbap.', corrected: 'A minha comida favorita é bibimbap.', tag: '형용사 성 일치',
     explanation: 'comida는 여성 명사라서 형용사도 여성형 favorita를 써요.', repeat: 1,
     practice: { instruction: '빈칸에 알맞은 형용사 형태를 고르세요.', sentence: 'A minha cor ____ é azul.', choices: ['favorito', 'favorita', 'favoritos', 'favoritas'], answer: 'favorita', explanation: 'cor는 여성 명사라서 형용사도 여성형 favorita를 써요.' },
