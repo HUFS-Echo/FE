@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../../../lib/session';
 import type { SubjectId } from '../../../config/learning';
 import { getStudentCourses } from '../../../api/studentCourses';
-import { useApi } from '../../../api/useApi';
+import { ApiEmptyState, useApi } from '../../../api/useApi';
 import { createCustomPractice } from '../../../api/customPractice';
 import { StudentSidebar, type StudentNavKey } from './StudentSidebar';
 import { StudentHome } from './StudentHome';
@@ -55,7 +55,7 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
     if (nextView === 'summary' && !summary) { setView('home'); onNavigate('/student'); return; }
     const requestedSubject = nextSubject ?? subject;
     const needsCourse = nextView === 'home' || nextView === 'grammar' || nextView === 'writing' || nextView === 'speaking';
-    if (needsCourse && coursesApi.data) {
+    if (needsCourse && coursesApi.data && coursesApi.data.courses.some((course) => course.enrolled)) {
       const selected = coursesApi.data.courses.find((course) => course.type === typeForSubject[requestedSubject]);
       if (!selected?.enrolled) {
         const firstAvailable = coursesApi.data.courses.find((course) => course.enrolled);
@@ -78,14 +78,17 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   function handleNavigate(key: StudentNavKey) { if (key === 'practice') navigate(subject, subject); else navigate(key); }
   function startCustomPractice() { void createCustomPractice(null, 5).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))); }
   function complete(data: SummaryData) { setSummary(data); sessionStorage.setItem('hufs-echo.practice-summary.v1', JSON.stringify(data)); navigate('summary', data.subject); }
+  // 수강 가능한 과목이 하나도 없으면 포르투갈어 화면 대신 안내만 보여 줍니다(마이페이지는 그대로 사용).
+  const noCourses = !!coursesApi.data && !coursesApi.data.courses.some((course) => course.enrolled);
   return <div className="student-shell"><StudentSidebar subject={subject} active={active} onNavigate={handleNavigate} onSubjectChange={(id) => navigate('home', id)} /><main className="student-main" ref={mainRef}>
-    {view === 'home' && <StudentHome session={session} subject={subject} onOpen={openPractice} />}
-    {view === 'grammar' && <ReadingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
-    {view === 'writing' && <WritingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
-    {view === 'speaking' && <SpeakingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
-    {view === 'summary' && summary && <PracticeSummary data={summary} onHome={() => navigate('home')} />}
-    {view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={() => navigate('history')} />}
-    {view === 'history' && <CorrectionHistory subject={subject} onCustomPractice={startCustomPractice} onToast={onToast} />}
+    {noCourses && view !== 'me' && <ApiEmptyState message="지금 수강할 수 있는 자료가 없습니다." />}
+    {!noCourses && view === 'home' && <StudentHome session={session} subject={subject} onOpen={openPractice} />}
+    {!noCourses && view === 'grammar' && <ReadingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
+    {!noCourses && view === 'writing' && <WritingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
+    {!noCourses && view === 'speaking' && <SpeakingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
+    {!noCourses && view === 'summary' && summary && <PracticeSummary data={summary} onHome={() => navigate('home')} />}
+    {!noCourses && view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={() => navigate('history')} />}
+    {!noCourses && view === 'history' && <CorrectionHistory subject={subject} onCustomPractice={startCustomPractice} onToast={onToast} />}
     {view === 'me' && <StudentProfile session={session} onSessionUpdate={onSessionUpdate} onToast={onToast} onLogout={onLogout} onReset={onReset} onReplay={onReplay} />}
   </main></div>;
 }

@@ -47,6 +47,8 @@ export function StudentCoursePicker({ subject, variant, onChange }: Props) {
   }
   function choose(nextSubject: SubjectId) { setOpen(false); if (nextSubject !== subject) onChange(nextSubject); }
   const tone = toneFor[currentSubject];
+  // 수강 가능한 과목이 없으면 포르투갈어 과목 대신 안내만 보여 줍니다.
+  if (coursesApi.data && !courses.some((course) => course.enrolled)) return <div className={`student-course-picker student-course-picker--${variant}${variant === 'sidebar' ? ' side-course' : ''}`}><span className="student-course-picker__current"><b>수강할 수 있는 과목이 없어요</b></span></div>;
   return <div ref={rootRef} className={`student-course-picker student-course-picker--${variant}${open ? ' is-open' : ''}${variant === 'sidebar' ? ' side-course' : ''}`} onKeyDown={handleKeyDown}>
     {variant === 'sidebar' && <span className={`side-course__mark student-course-picker__icon--${tone}`} aria-hidden="true"><SubjectIcon subject={currentSubject} /></span>}
     <button ref={triggerRef} type="button" className="student-course-picker__trigger" aria-label={`현재 과목: ${current.title}. 과목 선택`} aria-expanded={open} aria-haspopup="menu" aria-controls={menuId} onClick={() => setOpen((value) => !value)}>
