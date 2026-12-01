@@ -120,7 +120,6 @@ export function VocabularyTest({ courseId, onQuit, onFinish }: Props) {
 
         {answered && <div className={`vocab-explain${result.correct ? ' is-correct' : ' is-wrong'}`} role="status">
           <b>✓ {result.explanation.word} — {result.explanation.meaning}{result.explanation.posLabel ? ` (${result.explanation.posLabel})` : ''}</b>
-          {result.explanation.example && <p><span lang="pt">{result.explanation.example}</span>{result.explanation.exampleKo ? ` · ${result.explanation.exampleKo}` : ''}</p>}
         </div>}
       </div>
 
