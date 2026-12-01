@@ -7,14 +7,16 @@ import { getCourseIdFromLegacySubject, getCourseWeeks } from '../../../api/stude
 import type { Correction, FeedbackReportType } from '../../../api/types';
 import type { SubjectId } from '../../../config/learning';
 
+/** 교정 기록 탭: 주차(숫자) 또는 자유 연습('free') */
+export type HistoryTab = number | 'free';
 type Props = {
   subject: SubjectId;
   onToast: (message: string) => void;
-  /** 맞춤 연습에서 돌아올 때 다시 보여 줄 주차 */
-  initialWeek?: number | null;
-  onWeekChange?: (week: number) => void;
-  /** 주차 배너의 "맞춤 연습 시작" */
-  onStartPractice: (week: number) => void;
+  /** 맞춤 연습에서 돌아올 때 다시 보여 줄 탭 */
+  initialWeek?: HistoryTab | null;
+  onWeekChange?: (week: HistoryTab) => void;
+  /** 주차(또는 자유 연습) 배너의 "맞춤 연습 시작" */
+  onStartPractice: (week: HistoryTab) => void;
 };
 // 값(type)은 그대로 두고 화면 문구만 바꿉니다. 교수 화면의 신고 유형 라벨은 이번 작업에서 바꾸지 않아요.
 const reportTypes: Array<{ type: FeedbackReportType; label: string }> = [
@@ -36,26 +38,27 @@ function formatCorrectionDate(value: string): string {
 }
 
 export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange, onStartPractice }: Props) {
-  const [week, setWeek] = useState<number | null>(initialWeek ?? null);
+  const [week, setWeek] = useState<HistoryTab | null>(initialWeek ?? null);
   const [filterEdges, setFilterEdges] = useState({ left: false, right: false });
   const [reporting, setReporting] = useState<Correction | null>(null);
   const [reportType, setReportType] = useState<FeedbackReportType | null>(null);
   const [comment, setComment] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportError, setReportError] = useState('');
-  const tabRefs = useRef(new Map<number, HTMLButtonElement>());
+  const tabRefs = useRef(new Map<HistoryTab, HTMLButtonElement>());
   const filtersRef = useRef<HTMLDivElement>(null);
   /** 처음 고른 주차(이번 주)에 기록이 없으면 한 번만 가장 최근 기록 주차로 옮깁니다. 직접 고른 탭은 그대로 둬요. */
   const autoPick = useRef(initialWeek == null);
+  const isFree = week === 'free';
   const courseId = getCourseIdFromLegacySubject(subject);
   const weeksApi = useApi(() => getCourseWeeks(courseId), [courseId]);
-  // 교정 기록은 과목을 섞어 주차별로 보여 줍니다(카드에 과목명을 표시). 주차 없이 전체를 부르지 않아요.
-  const corrections = useApi(() => week == null ? Promise.resolve(null) : getCorrections({ week }), [week]);
+  // 교정 기록은 과목을 섞어 주차별로 보여 줍니다(카드에 과목명을 표시). 자유 연습 탭은 week가 null인 교정만 보여 줘요.
+  const corrections = useApi(() => week == null ? Promise.resolve(null) : week === 'free' ? getCorrections({ freeOnly: true }) : getCorrections({ week }), [week]);
   const items = corrections.data?.items ?? [];
   const weeks = weeksApi.data?.weeks ?? [];
   const currentWeek = weeksApi.data?.currentWeek ?? null;
   const weekInfo = weeks.find((item) => item.week === week);
-  const isThisWeek = week != null && week === currentWeek;
+  const isThisWeek = typeof week === 'number' && week === currentWeek;
 
   // 주차 목록을 받으면 이번 주(없으면 열린 주차 중 가장 최근)를 고릅니다.
   useEffect(() => {
@@ -66,7 +69,8 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
   }, [weeksApi.data, week]);
 
   useEffect(() => {
-    if (!autoPick.current || !corrections.data || week == null) return;
+    // 자유 연습 탭은 처음 선택·자동 이동 대상이 아니에요.
+    if (!autoPick.current || !corrections.data || typeof week !== 'number') return;
     autoPick.current = false;
     if (corrections.data.items.length > 0) return;
     const withRecords = corrections.data.weeks.filter((value) => value !== week && weeks.some((item) => item.week === value && item.status !== 'LOCKED'));
@@ -125,7 +129,7 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [reporting, submittingReport]);
 
-  const selectWeek = (value: number) => { autoPick.current = false; setWeek(value); };
+  const selectWeek = (value: HistoryTab) => { autoPick.current = false; setWeek(value); };
   const openReport = (item: Correction) => {
     setReporting(item);
     setReportType(null);
@@ -167,26 +171,32 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
   };
 
   const loading = weeksApi.loading || (week != null && corrections.loading && !corrections.data);
-  const weekLabel = week != null ? `${week}주차` : '';
+  const weekLabel = week === 'free' ? '자유 연습' : week != null ? `${week}주차` : '';
   return <div className="history">
     <header className="page-head"><div><p className="eyebrow">REVISÃO · {weekLabel ? `${weekLabel} 기록` : '기록'}</p><h1>교정 기록</h1><p className="page-head__sub">주차별로 틀렸던 문제를 모아봤어요. 주차마다 AI 맞춤 연습으로 같은 실수를 다시 풀어보세요.</p></div></header>
     <div className={`history__filter-wrap${filterEdges.left ? ' has-overflow-left' : ''}${filterEdges.right ? ' has-overflow-right' : ''}`}><div className="history__filters" ref={filtersRef} role="group" aria-label="주차 선택">
+      <button ref={(node) => { if (node) tabRefs.current.set('free', node); }} type="button" className={isFree ? 'is-active' : ''} aria-pressed={isFree} onClick={() => selectWeek('free')}>자유 연습</button>
+      <span className="history__filters-divider" aria-hidden="true" />
       {weeks.map((item) => <button ref={(node) => { if (node) tabRefs.current.set(item.week, node); }} key={item.week} type="button" className={`${week === item.week ? 'is-active' : ''} ${item.status === 'LOCKED' ? 'is-locked' : ''}`} aria-pressed={week === item.week} disabled={item.status === 'LOCKED'} onClick={() => selectWeek(item.week)}>{item.week}주차</button>)}
     </div></div>
 
-    {week != null && !weeksApi.error && <section className="history-week-banner" aria-label={`${week}주차 맞춤 연습`}>
+    {week != null && !weeksApi.error && <section className="history-week-banner" aria-label={`${weekLabel} 맞춤 연습`}>
       <img className="history-week-banner__boo" src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} />
       <div className="history-week-banner__copy">
-        <p className="history-week-banner__title"><span className="history-week-banner__chip">AI 맞춤 연습</span><b>{week}주차 맞춤 연습</b></p>
-        <p className="history-week-banner__desc">{corrections.data && items.length === 0 ? '이 주차에는 틀린 문제가 없어요.' : `${isThisWeek ? '이번 주에' : `${week}주차에`} 틀린 문제를 바탕으로 AI가 같은 실수 유형의 새 문제를 만들어요.`}</p>
+        <p className="history-week-banner__title"><span className="history-week-banner__chip">AI 맞춤 연습</span><b>{weekLabel} 맞춤 연습</b></p>
+        <p className="history-week-banner__desc">{isFree ? (corrections.data && items.length === 0 ? '자유 연습에서 틀린 문제가 아직 없어요.' : '자유 연습에서 틀린 문제를 바탕으로 AI가 같은 실수 유형의 새 문제를 만들어요.') : corrections.data && items.length === 0 ? '이 주차에는 틀린 문제가 없어요.' : `${isThisWeek ? '이번 주에' : `${week}주차에`} 틀린 문제를 바탕으로 AI가 같은 실수 유형의 새 문제를 만들어요.`}</p>
       </div>
       <button type="button" className="btn-solid history-week-banner__start" disabled={!corrections.data || items.length === 0} onClick={() => onStartPractice(week)}>맞춤 연습 시작<ArrowIcon /></button>
     </section>}
 
     <div className="history__grid"><div className="history__list">
       {loading ? <ApiLoadingState label="교정 기록을 불러오는 중…" /> : weeksApi.error ? <ApiErrorState error={weeksApi.error} onRetry={weeksApi.retry} /> : corrections.error ? <ApiErrorState error={corrections.error} onRetry={() => { corrections.retry(); window.dispatchEvent(new Event('hufs-demo-change')); }} /> : week == null ? <p className="history__empty">아직 열린 주차가 없어요.</p> : <>
-        <header className="history-week-head"><span className="history-week-head__no">{String(week).padStart(2, '0')}주차</span>{weekInfo?.title && <h2>{weekInfo.title}</h2>}<span className="history-week-head__count">틀린 문제 {items.length}</span></header>
-        {items.length === 0 ? <p className="history__empty">{week}주차에 틀린 문제가 아직 없어요.</p> : items.map((item) => <MistakeCard key={item.correctionId} item={item} onReport={() => openReport(item)} />)}
+        {isFree
+          ? <header className="history-week-head"><span className="history-week-head__no">FREE</span><h2>자유 연습</h2>{items.length > 0 && <span className="history-week-head__count">틀린 문제 {items.length}</span>}</header>
+          : <header className="history-week-head"><span className="history-week-head__no">{String(week).padStart(2, '0')}주차</span>{weekInfo?.title && <h2>{weekInfo.title}</h2>}<span className="history-week-head__count">틀린 문제 {items.length}</span></header>}
+        {items.length === 0
+          ? isFree ? <div className="history__empty history__empty--free"><b>자유 연습 교정 기록이 아직 없어요.</b><small>자유 연습에서 틀린 문장이 생기면 여기에 모여요.</small></div> : <p className="history__empty">{week}주차에 틀린 문제가 아직 없어요.</p>
+          : items.map((item) => <MistakeCard key={item.correctionId} item={item} free={isFree} onReport={() => openReport(item)} />)}
       </>}
     </div></div>
     {reporting && <div className="modal-backdrop" onClick={closeReport}>
@@ -214,11 +224,13 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
 }
 
 /** 틀린 문제 카드: 틀렸던 문제 → 내 답 → 교정 → 해설 → AI 오류 신고 */
-function MistakeCard({ item, onReport }: { item: Correction; onReport: () => void }) {
+function MistakeCard({ item, free = false, onReport }: { item: Correction; free?: boolean; onReport: () => void }) {
+  // 자유 연습 탭에서는 과목명 자리에 "자유 연습"을 보여 줍니다.
+  const source = free ? '자유 연습' : item.courseTitle;
   // 실서버 B8에는 아직 틀렸던 문제 정보가 없어서, 값이 없으면 박스와 유형 칩을 숨깁니다.
   const hasProblem = Boolean(item.instruction || item.prompt);
   return <article className="history-item history-mistake">
-    <div className="history-mistake__meta"><span>{formatCorrectionDate(item.createdAt)}</span>{item.courseTitle && <><i aria-hidden="true">·</i><span>{item.courseTitle}</span></>}{item.questionType && <span className="history-mistake__type">{item.questionType}</span>}</div>
+    <div className="history-mistake__meta"><span>{formatCorrectionDate(item.createdAt)}</span>{source && <><i aria-hidden="true">·</i><span>{source}</span></>}{item.questionType && <span className="history-mistake__type">{item.questionType}</span>}</div>
     {hasProblem && <div className="history-mistake__problem"><span className="history-mistake__label">틀렸던 문제</span>{item.instruction && <p className="history-mistake__instruction">{item.instruction}</p>}{item.prompt && <p className="history-mistake__prompt" lang="pt">{item.prompt}</p>}</div>}
     <p className="history-mistake__line"><span className="history-mistake__chip is-mine">내 답</span><span className="strike" lang="pt">{item.original}</span><ArrowIcon /><span className="history-mistake__chip is-fixed">교정</span><b lang="pt">{item.corrected}</b></p>
     {item.reviewStatus === 'AI_ERROR' && <span className="history-mistake__review">AI 오류로 확인됨</span>}

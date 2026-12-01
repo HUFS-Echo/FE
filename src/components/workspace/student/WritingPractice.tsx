@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { buildPracticeSummary, getPracticeSet, submitPracticeSet } from '../../../api/practiceSets';
+import { buildPracticeSummary, getPracticeSet, practiceWeekLabel, submitPracticeSet } from '../../../api/practiceSets';
+import { PracticeLoading, PracticeOpenError } from './PracticeOpenState';
 import type { PracticeSummary as ApiPracticeSummary, Question, SubmitResponse } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import type { SummaryData } from './PracticeSummary';
 import { ChoiceTag, NoAnswer, PracticeReview, buildReviewResult, collectWrongLines, type ReviewResult } from './PracticeReview';
 import './WritingPractice.css';
 
-type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string };
+type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string; /** 주차 목록 "복습하기"로 연 주차 복습 문제 */ reviewOpen?: { week?: number } | null };
 type WritingQuestion = Question & { label: string; instruction: string; prompt: string; promptType: 'boo' | 'reading'; promptLabel: string; responseType: 'text' | 'choice'; placeholder: string };
 const DEFAULT_SET_ID = 2;
+export function mapWritingQuestion(question: Question, index: number): WritingQuestion { return mapQuestion(question, index); }
 function mapQuestion(question: Question, index: number): WritingQuestion {
   const promptType = question.promptType === 'boo' ? 'boo' : 'reading';
   return { ...question, label: question.typeLabel ?? `문항 ${index + 1}`, instruction: question.instruction ?? '글을 읽고 답을 작성하세요.', prompt: question.sentence, promptType, promptLabel: promptType === 'boo' ? 'Boo' : '읽을 글', responseType: question.answerType === 'CHOICE' || Boolean(question.choices?.length) ? 'choice' : 'text', placeholder: question.answerType === 'CHOICE' || question.choices?.length ? '' : '여기에 답을 적어 보세요' };
@@ -20,7 +22,7 @@ function toSummary(weekLabel: string, questions: WritingQuestion[], b6: SubmitRe
 }
 
 /** 제시문: 풀 때와 해설 볼 때 같은 모양을 씁니다. */
-function WritingPrompt({ question }: { question: WritingQuestion }) {
+export function WritingPrompt({ question }: { question: WritingQuestion }) {
   return question.promptType === 'boo'
     ? <article className="writing-flow__boo-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="writing-flow__bubble"><span>{question.promptLabel}</span><p lang="pt">{question.prompt}</p></div></article>
     : <article className="writing-flow__reading-prompt"><span>{question.promptLabel}</span><p lang="pt">{question.prompt}</p></article>;
@@ -28,7 +30,7 @@ function WritingPrompt({ question }: { question: WritingQuestion }) {
 
 type AnswerProps = { question: WritingQuestion; value: string; busy?: boolean; onChange?: (value: string) => void; review?: ReviewResult };
 /** 답안 영역. review가 있으면 같은 모양을 읽기 전용으로 보여 주고 정답·내 답을 표시합니다. */
-function WritingAnswer({ question, value, busy = false, onChange, review }: AnswerProps) {
+export function WritingAnswer({ question, value, busy = false, onChange, review }: AnswerProps) {
   if (question.responseType === 'choice') {
     if (review) return <fieldset className="writing-flow__answer writing-flow__answer--choices practice-review__readonly"><legend>응답 선택</legend><div className="writing-flow__choice-list">{question.choices?.map((option) => {
       const selected = value === option; const isAnswer = option === review.correctAnswer; const wrongPick = selected && !isAnswer;
@@ -40,8 +42,9 @@ function WritingAnswer({ question, value, busy = false, onChange, review }: Answ
   return <div className="writing-flow__answer"><label htmlFor="writing-flow-answer">내 답변</label><textarea id="writing-flow-answer" value={value} onChange={(event) => onChange?.(event.target.value)} placeholder={question.placeholder} autoComplete="off" autoCapitalize="sentences" spellCheck={false} rows={4} /></div>;
 }
 
-export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID }: Props) {
-  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'writing'), [setId]);
+export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID, reviewOpen = null }: Props) {
+  // "복습하기"로 열면 주차 복습 문제(POST /api/lessons/{lessonId}/review), 아니면 주차·자유 연습 문제를 엽니다.
+  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'writing', reviewOpen ? { review: true, week: reviewOpen.week } : {}), [setId, Boolean(reviewOpen), reviewOpen?.week]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState<SubmitResponse | null>(null);
@@ -50,10 +53,10 @@ export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   const startedAt = useRef(Date.now());
   const questions = (set?.questions ?? []).map(mapQuestion);
   useEffect(() => { const refresh = () => retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [retry]);
-  if (loading) return <ApiLoadingState label="작문·독해 연습을 불러오는 중…" />;
-  if (error) return <ApiErrorState error={error} onRetry={() => window.dispatchEvent(new Event('hufs-demo-change'))} />;
+  if (loading) return <PracticeLoading subjectLabel="작문·독해" review={Boolean(reviewOpen)} />;
+  if (error) return <PracticeOpenError error={error} onRetry={retry} onBack={onBack} />;
   if (!questions.length) return <ApiEmptyState message="아직 연습 문항이 없어요." />;
-  const weekLabel = set?.week != null ? `${set.week}주차` : '자유 연습';
+  const weekLabel = practiceWeekLabel(set);
   const review = submitted ?? set?.submitted ?? null;
   const total = questions.length;
   const current = questions[Math.min(index, total - 1)];

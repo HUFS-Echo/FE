@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { buildPracticeSummary, fetchQuestionAudio, getPracticeSet, submitPracticeSet } from '../../../api/practiceSets';
+import { buildPracticeSummary, fetchQuestionAudio, getPracticeSet, practiceWeekLabel, submitPracticeSet } from '../../../api/practiceSets';
+import { PracticeLoading, PracticeOpenError } from './PracticeOpenState';
 import type { PracticeSummary as ApiPracticeSummary, Question, SubmitResponse } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import type { SummaryData } from './PracticeSummary';
@@ -7,11 +8,12 @@ import { ChoiceTag, NoAnswer, PracticeReview, buildReviewResult, collectWrongLin
 import './WritingPractice.css';
 import './SpeakingPractice.css';
 
-type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string };
+type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string; /** 주차 목록 "복습하기"로 연 주차 복습 문제 */ reviewOpen?: { week?: number } | null };
 type SpeakingQuestion = Question & { label: string; instruction: string; prompt: string; promptType: 'audio' | 'boo' | 'sentence'; responseType: 'text' | 'recording' | 'choice'; placeholder: string };
 const DEFAULT_SET_ID = 3;
 const WAVEFORM = [8, 14, 22, 14, 30, 17, 9, 22, 34, 21, 13, 25, 15, 8, 17, 28, 19, 10, 24, 14, 8, 17, 12, 7];
 function formatTime(seconds: number) { return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; }
+export function mapSpeakingQuestion(question: Question, index: number): SpeakingQuestion { return mapQuestion(question, index); }
 function mapQuestion(question: Question, index: number): SpeakingQuestion {
   const fallbackResponse: SpeakingQuestion['responseType'] = index === 2 || index === 3 ? 'recording' : question.choices?.length ? 'choice' : 'text';
   const promptType: SpeakingQuestion['promptType'] = question.promptType === 'audio' || question.promptType === 'boo' || question.promptType === 'sentence' ? question.promptType : question.audioUrl || index === 0 || index === 2 ? 'audio' : index === 3 ? 'sentence' : 'boo';
@@ -24,7 +26,7 @@ function toSummary(weekLabel: string, questions: SpeakingQuestion[], b6: SubmitR
 }
 
 /** 제시문(듣기·말풍선·제시 문장): 풀 때와 해설 볼 때 같은 모양을 씁니다. */
-function SpeakingPrompt({ question, playing, onPlay }: { question: SpeakingQuestion; playing: boolean; onPlay: () => void }) {
+export function SpeakingPrompt({ question, playing, onPlay }: { question: SpeakingQuestion; playing: boolean; onPlay: () => void }) {
   if (question.promptType === 'audio') return <article className="writing-flow__boo-prompt conversation-audio-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="conversation-audio-card"><span className="conversation-audio-card__label">에코의 음성 질문</span><div className="conversation-audio-card__controls"><button type="button" onClick={onPlay} disabled={playing} aria-label={`${question.prompt} 포르투갈어 음성 듣기`}><PlayIcon /> {playing ? '재생 중' : '질문 듣기'}</button><span>포르투갈어 음성</span></div><div className={`conversation-waveform${playing ? ' is-playing' : ''}`} aria-hidden="true">{WAVEFORM.map((height, waveIndex) => <i key={waveIndex} className={waveIndex < 11 ? 'is-active' : 'is-idle'} style={{ height: `${height}px`, animationDelay: `${(waveIndex % 7) * 0.08}s` }} />)}</div><span className="sr-only" lang="pt">{question.prompt}</span></div></article>;
   if (question.promptType === 'boo') return <article className="writing-flow__boo-prompt conversation-bubble-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="writing-flow__bubble"><span>에코</span><p lang="pt">{question.prompt}</p></div></article>;
   return <article className="writing-flow__reading-prompt conversation-sentence-prompt"><span>제시 문장</span><p lang="pt">{question.prompt}</p></article>;
@@ -34,7 +36,7 @@ type RecordingProps = { recording: boolean; seconds: number; recorded: boolean; 
 type ReviewRecordingProps = { hasAudio: boolean; duration?: number; playing: boolean; onPlay: () => void };
 type AnswerProps = { question: SpeakingQuestion; value: string; busy?: boolean; onChange?: (value: string) => void; record?: RecordingProps; review?: ReviewResult; reviewRecording?: ReviewRecordingProps };
 /** 답안 영역. review가 있으면 같은 모양을 읽기 전용으로 보여 주고 정답·내 답을 표시합니다. */
-function SpeakingAnswer({ question, value, busy = false, onChange, record, review, reviewRecording }: AnswerProps) {
+export function SpeakingAnswer({ question, value, busy = false, onChange, record, review, reviewRecording }: AnswerProps) {
   if (question.responseType === 'choice') {
     if (review) return <fieldset className="writing-flow__answer writing-flow__answer--choices practice-review__readonly"><legend>응답 선택</legend><div className="writing-flow__choice-list">{question.choices?.map((option) => {
       const selected = value === option; const isAnswer = option === review.correctAnswer; const wrongPick = selected && !isAnswer;
@@ -54,8 +56,9 @@ function SpeakingAnswer({ question, value, busy = false, onChange, record, revie
   return <div className="writing-flow__answer conversation-text-answer"><label htmlFor="conversation-answer">내 답변</label><textarea id="conversation-answer" value={value} onChange={(event) => onChange?.(event.target.value)} placeholder={question.placeholder} autoComplete="off" autoCapitalize="sentences" spellCheck={false} rows={4} /></div>;
 }
 
-export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID }: Props) {
-  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'speaking'), [setId]);
+export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID, reviewOpen = null }: Props) {
+  // "복습하기"로 열면 주차 복습 문제(POST /api/lessons/{lessonId}/review), 아니면 주차·자유 연습 문제를 엽니다.
+  const { data: set, loading, error, retry } = useApi(() => getPracticeSet(setId, 'speaking', reviewOpen ? { review: true, week: reviewOpen.week } : {}), [setId, Boolean(reviewOpen), reviewOpen?.week]);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<string[]>([]);
   const [recorded, setRecorded] = useState<boolean[]>([]);
@@ -82,10 +85,10 @@ export function SpeakingPractice({ onBack, onComplete, onToast, setId = DEFAULT_
   useEffect(() => { const refresh = () => retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [retry]);
   useEffect(() => { if (!recording) return; const timer = window.setInterval(() => setSeconds((value) => value + 1), 1000); return () => window.clearInterval(timer); }, [recording]);
   useEffect(() => () => { audioPlayer.current?.pause(); audioUrls.current.forEach((url) => URL.revokeObjectURL(url)); audioUrls.current.clear(); recordingUrls.current.forEach((url) => URL.revokeObjectURL(url)); recordingUrls.current.clear(); if ('speechSynthesis' in window) window.speechSynthesis.cancel(); if (playbackFallback.current !== null) window.clearTimeout(playbackFallback.current); mediaRecorder.current?.stop(); mediaStream.current?.getTracks().forEach((track) => track.stop()); }, []);
-  if (loading) return <ApiLoadingState label="회화 연습을 불러오는 중…" />;
-  if (error) return <ApiErrorState error={error} onRetry={() => window.dispatchEvent(new Event('hufs-demo-change'))} />;
+  if (loading) return <PracticeLoading subjectLabel="회화" review={Boolean(reviewOpen)} />;
+  if (error) return <PracticeOpenError error={error} onRetry={retry} onBack={onBack} />;
   if (!questions.length) return <ApiEmptyState message="아직 연습 문항이 없어요." />;
-  const weekLabel = set?.week != null ? `${set.week}주차` : '자유 연습';
+  const weekLabel = practiceWeekLabel(set);
   const review = submitted ?? set?.submitted ?? null;
   const total = questions.length;
   const question = questions[Math.min(index, total - 1)];
