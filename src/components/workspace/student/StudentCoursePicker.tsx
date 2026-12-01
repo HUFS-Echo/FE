@@ -51,7 +51,7 @@ export function StudentCoursePicker({ subject, variant, onChange }: Props) {
     {variant === 'sidebar' && <span className={`side-course__mark student-course-picker__icon--${tone}`} aria-hidden="true"><SubjectIcon subject={currentSubject} /></span>}
     <button ref={triggerRef} type="button" className="student-course-picker__trigger" aria-label={`현재 과목: ${current.title}. 과목 선택`} aria-expanded={open} aria-haspopup="menu" aria-controls={menuId} onClick={() => setOpen((value) => !value)}>
       {variant === 'header' && <span className={`student-course-picker__header-icon student-course-picker__icon--${tone}`} aria-hidden="true"><SubjectIcon subject={currentSubject} /></span>}
-      <span className="student-course-picker__current">{variant === 'sidebar' ? <><span className="side-course__eyebrow">COURSE · 3주차</span><b>{current.title}</b><small>{current.typeLabel} · A1</small></> : <><small>현재 과목</small><b>{current.title}</b></>}</span><ChevronIcon />
+      <span className="student-course-picker__current">{variant === 'sidebar' ? <><span className="side-course__eyebrow">COURSE · 3주차</span><b>{current.title}</b><small>{current.typeLabel} · {coursesApi.data?.level ?? 'A1'}</small></> : <><small>현재 과목</small><b>{current.title}</b></>}</span><ChevronIcon />
     </button>
     {open && <div ref={menuRef} id={menuId} className="student-course-picker__menu" role="menu" aria-label="과목 선택">
       <div className="student-course-picker__menu-head"><span>학습 과목</span><small>PORTUGUÊS · A1</small></div>

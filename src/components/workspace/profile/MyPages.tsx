@@ -32,7 +32,8 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
   const [modal, setModal] = useState<Course | null>(null);
   const settings = settingsApi.data;
   const notifications = { ...settings?.notifications, ...settingsOverride };
-  const courses = (coursesApi.data?.courses ?? []).filter((course) => course.enrolled);
+  // 연결이 끊긴 과목도 enrolled=false로 내려와서 '연결 필요'로 보여 줍니다.
+  const courses = coursesApi.data?.courses ?? [];
   const visibleProfile = profileApi.data;
   useEffect(() => {
     if (!visibleProfile) return;
@@ -63,6 +64,7 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
     try {
       await leaveCourse(modal.courseId);
       coursesApi.retry();
+      window.dispatchEvent(new Event('hufs-demo-change')); // 사이드바 과목 선택도 새로 불러오게 합니다.
       onToast(`${modal.title} 과목에서 나왔어요.`);
       setModal(null);
     } catch (error) { onToast(error instanceof Error ? error.message : '과목 연결을 해제하지 못했어요.'); }
@@ -82,7 +84,7 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
         {coursesApi.loading ? <ApiLoadingState label="수강 과목을 불러오는 중…" /> : coursesApi.error ? <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry} /> : courses.length === 0 ? <ApiEmptyState message="연결된 수강 과목이 없어요." /> : <div className="course-profile-list">{courses.map((course) => {
           const typeLabel = course.type === 'GRAMMAR' ? '문법·문제 풀이' : course.typeLabel;
           const scopeTitle = course.currentScopeTitle ?? '학습 범위 없음';
-          return <article key={course.courseId}><div><b>{course.title}</b><span>{typeLabel} · {course.code} · {course.professorName ?? '김교수'} · {course.section ?? '01분반'}</span><small>이번 주 · {scopeTitle}</small></div><button onClick={() => setModal(course)}>과목 나가기</button></article>;
+          return <article key={course.courseId}><div><b>{course.title}</b><span>{typeLabel} · {course.code} · {course.professorName ?? '김교수'} · {course.section ?? '01분반'}</span><small>이번 주 · {scopeTitle}</small></div>{course.enrolled ? <button onClick={() => setModal(course)}>과목 나가기</button> : <button disabled>연결 필요</button>}</article>;
         })}</div>}
       </Section>
     </div><div className="profile-column">
