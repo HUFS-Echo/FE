@@ -33,7 +33,6 @@ export function ProfessorShell({ path, session, onNavigate, onSessionUpdate, onT
   const retryShellData = () => { onRetryExternal?.(); coursesApi.retry(); feedbackApi.retry(); };
   const current = route === '/prof' ? '/prof' : route;
   const course = courseTitle || t(coursesApi.data?.courses.find((item) => item.courseId === courseId)?.title ?? '') || t({ grammar: '포르투갈어 문법', writing: '포르투갈어 읽기와 쓰기', speaking: '포르투갈어 회화' }[filters.course]);
-  const sectionLabel = t(filters.section === '01' ? '01분반' : '02분반');
   const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
   return <div className={`prof-shell ${collapsed ? 'is-collapsed' : ''}`}>
     <aside className="prof-sidebar"><div className="prof-sidebar__top"><span className="prof-sidebar__eyebrow">TEACHING SPACE</span><button type="button" aria-label={t('사이드바 접기')} onClick={() => setCollapsed(value => !value)}>‹</button></div>
@@ -47,7 +46,7 @@ export function ProfessorShell({ path, session, onNavigate, onSessionUpdate, onT
     <main className="prof-main" key={path}>
       {!isScopeBuilderPath && coursesApi.error && <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry}/>}
       {!isScopeBuilderPath && feedbackApi.error && <ApiErrorState error={feedbackApi.error} onRetry={feedbackApi.retry}/>}
-      <div className="prof-filter-context">{t('현재 보기 기준')} <b>{t(course)}</b> · <b>{sectionLabel}</b> · <b>{weekLabel}</b></div>
+      <div className="prof-filter-context">{t('현재 보기 기준')} <b>{t(course)}</b> · <b>{weekLabel}</b></div>
       {route === '/prof' && <Overview onNavigate={onNavigate} onToast={onToast}/>}
       {isScopeBuilderPath && <ScopeBuilder onNavigate={onNavigate} onToast={onToast} externalError={shellError} onRetryExternal={retryShellData} editScopeId={path.match(/^\/prof\/scope\/new\/edit\/(\d+)$/) ? Number(path.match(/^\/prof\/scope\/new\/edit\/(\d+)$/)?.[1]) : undefined}/>}
       {route === '/prof/report' && <WeaknessReport/>}

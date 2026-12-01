@@ -21,14 +21,12 @@ export function WeaknessReport() {
   const reportRows: ReportRow[] = (report?.errors ?? []).map((item) => ({ name: item.label, students: item.studentCount, count: item.count, rate: item.rate, example: item.example, examples: item.moreExamples }));
   const visibleRows = showAll ? reportRows : reportRows.slice(0, 2);
   const dates = report?.startDate && report.endDate ? displayDateRange(report.startDate, report.endDate) : '';
-  // 분반 이름은 응답의 section을 쓰고, 응답 전에는 필터 번호로 표시해요.
-  const sectionLabel = report?.section ?? t(`${filters.section}분반`);
   const summary = summaryApi.data;
   return <div className="prof-page">
     {reportApi.error && <ApiErrorState error={reportApi.error} onRetry={reportApi.retry}/>}
-    <header className="prof-page-head"><div><span className="eyebrow">WEEKLY WEAKNESS REPORT</span><h1>{t('취약점 리포트')}</h1><p>{[weekLabel, dates, subjectLabel, sectionLabel].filter(Boolean).join(' · ')}</p></div><button className="btn-ghost" onClick={() => window.print()}>{t('인쇄 / PDF 내보내기')}</button></header>
+    <header className="prof-page-head"><div><span className="eyebrow">WEEKLY WEAKNESS REPORT</span><h1>{t('취약점 리포트')}</h1><p>{[weekLabel, dates, subjectLabel].filter(Boolean).join(' · ')}</p></div><button className="btn-ghost" onClick={() => window.print()}>{t('인쇄 / PDF 내보내기')}</button></header>
     <section className="prof-ai-card report-summary"><div className="ai-avatar"><img src="/owls/football.png" alt=""/><b>AI</b></div><div className="prof-ai-card__body"><span className="eyebrow">{t('AI 주간 분석')}{summary?.stale && <span className="report-summary__stale">{t('지난 분석')}</span>}</span>
-      {summaryApi.loading ? <><h2>{t('AI가 선택한 조건을 분석하고 있어요…')}</h2><p>{t('과목·분반·주차별 데이터를 살펴보는 중입니다.')}</p></>
+      {summaryApi.loading ? <><h2>{t('AI가 선택한 조건을 분석하고 있어요…')}</h2><p>{t('과목·주차별 데이터를 살펴보는 중입니다.')}</p></>
         // 503(AI_UNAVAILABLE) 같은 오류는 AI 카드에서만 보여 주고, 오류 유형 목록은 그대로 둡니다.
         : summaryApi.error ? <ApiErrorState error={summaryApi.error} onRetry={summaryApi.retry}/>
         // 서버가 교수 언어로 만들어 주므로 headline·body는 번역(t)하지 않아요.

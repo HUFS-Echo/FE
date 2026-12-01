@@ -32,11 +32,9 @@ type Props = {
 function fromQuery(): Partial<ProfFilters> {
   const params = new URLSearchParams(window.location.search);
   const courseId = Number(params.get('courseId'));
-  const sectionId = Number(params.get('sectionId'));
   const week = Number(params.get('week'));
   return {
     ...(courseId >= 1 && courseId <= 3 ? { course: courseId === 1 ? 'grammar' : courseId === 2 ? 'writing' : 'speaking' } : {}),
-    ...(sectionId === 1 || sectionId === 2 ? { section: String(sectionId).padStart(2, '0') as ProfFilters['section'] } : {}),
     ...(week > 0 ? { week } : {}),
   };
 }
@@ -45,7 +43,8 @@ function initialFilters(): ProfFilters {
     const stored = JSON.parse(localStorage.getItem('hufs-echo.prof-filters.v1') || '{}') as Record<string, unknown>;
     const saved = { ...stored, course: stored.course === 'reading' ? 'grammar' : stored.course } as Partial<ProfFilters>;
     const query = window.location.pathname.startsWith('/prof') ? fromQuery() : {};
-    return { ...defaultProfFilters, ...saved, ...query };
+    // 분반은 화면에서 고르지 않아요. API에는 항상 첫 번째 분반(sectionId 1)을 보냅니다.
+    return { ...defaultProfFilters, ...saved, ...query, section: '01' };
   } catch {
     return defaultProfFilters;
   }
@@ -154,7 +153,7 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
     if (isStudent || !path.startsWith('/prof') || !professorCoursesApi.data) return;
     if (Object.keys(fromQuery()).length) return;
     const current = professorCoursesApi.data.current;
-    setFilters({ course: current.courseId === 2 ? 'writing' : current.courseId === 3 ? 'speaking' : 'grammar', section: String(current.sectionId).padStart(2, '0') as ProfFilters['section'], week: current.week });
+    setFilters({ course: current.courseId === 2 ? 'writing' : current.courseId === 3 ? 'speaking' : 'grammar', section: '01', week: current.week });
   }, [isStudent, path, professorCoursesApi.data]);
 
   useEffect(() => {
@@ -165,7 +164,7 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
     localStorage.setItem('hufs-echo.prof-filters.v1', JSON.stringify(filters));
     const params = new URLSearchParams(window.location.search);
     const courseId = filters.course === 'grammar' ? 1 : filters.course === 'writing' ? 2 : 3;
-    params.set('courseId', String(courseId)); params.set('sectionId', filters.section === '01' ? '1' : '2'); params.set('week', String(filters.week));
+    params.set('courseId', String(courseId)); params.set('sectionId', '1'); params.set('week', String(filters.week));
     window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
   }, [filters, isStudent, path, professorCoursesApi.data]);
 
@@ -236,13 +235,6 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
                       <option value="grammar">{t('포르투갈어 문법')}</option>
                       <option value="writing">{t('포르투갈어 읽기와 쓰기')}</option>
                       <option value="speaking">{t('포르투갈어 회화')}</option>
-                    </select>
-                  </label>
-                  <label className="header-select">
-                    <span className="sr-only">{t('분반')}</span>
-                    <select value={filters.section} onChange={event => setFilters(current => ({ ...current, section: event.target.value as ProfFilters['section'] }))}>
-                      <option value="01">{t('01분반')}</option>
-                      <option value="02">{t('02분반')}</option>
                     </select>
                   </label>
                   <label className="header-select header-select--week">
