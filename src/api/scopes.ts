@@ -1,7 +1,7 @@
 import { getDemoState, updateDemoState, type LearningScope as StoredScope } from '../lib/demoStore';
-import { createScopeExercises } from '../config/scopePreview';
+import { MOCK_SCOPE_EXERCISES } from '../config/scopeEditMocks';
 import { DEMO_REFERENCE_DATE, DEMO_WEEK_DATES } from './mockDate';
-import { ApiError, USE_MOCK, fail, fetchRequest, mockRequest } from './client';
+import { ApiError, fail, fetchRequest, mockRequest, isMockActive } from './client';
 import { ensureCourseMap, toRealCourseId, toSlotCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import { FORMAT_LABELS, TEMPLATE_FORMATS } from './practiceSets';
@@ -86,9 +86,9 @@ function mockGenerateExercises(input: { courseId: number; materialId: number; st
   if (!input.materialId) fail(400, 'INVALID_INPUT', '학습 범위에 강의자료를 먼저 설정해 주세요.');
   const rangeError = pageRangeError(input.startPage, input.endPage);
   if (rangeError) fail(400, 'INVALID_PAGE_RANGE', rangeError);
-  const subject = input.courseId === 2 ? '포르투갈어 읽기와 쓰기' as const : input.courseId === 3 ? '포르투갈어 회화' as const : '포르투갈어 문법' as const;
-  const exercises = createScopeExercises(subject, input.startPage, input.endPage);
-  return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: exercises.slice(0, input.count).map((item) => ({ format: 'MULTIPLE_CHOICE' as Question['format'], sentence: item.prompt, choices: item.options ?? null, answer: item.answer, sourcePage: item.page, explanation: item.explanation })) };
+  // 목: 피그마 문항 수정 팝업 11종 예시(문법 5 · 작문·독해 3 · 회화 3)를 과목별로 돌려줍니다.
+  const seeds = MOCK_SCOPE_EXERCISES[input.exerciseType] ?? MOCK_SCOPE_EXERCISES.GRAMMAR;
+  return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: seeds.slice(0, Math.max(1, input.count)).map((seed) => ({ ...seed })) };
 }, 'AI 연습 문제를 만들었어요.'); }
 
 // ───────────────────────── 실제 서버 연동 ─────────────────────────
@@ -279,14 +279,14 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
 }
 
 /** A19 POST /prof/scopes — 범위를 임시 저장합니다(문제는 A24가 저장). */
-export function createScope(input: CreateScopeInput) { return USE_MOCK ? mockCreateScope(input) : liveCreateScope(input); }
+export function createScope(input: CreateScopeInput) { return isMockActive() ? mockCreateScope(input) : liveCreateScope(input); }
 /** A20 GET /prof/scopes?courseId=&sectionId= */
-export function getScopes(courseId = 1, sectionId = 1) { return USE_MOCK ? mockGetScopes(courseId, sectionId) : liveGetScopes(courseId, sectionId); }
+export function getScopes(courseId = 1, sectionId = 1) { return isMockActive() ? mockGetScopes(courseId, sectionId) : liveGetScopes(courseId, sectionId); }
 /** A21 PUT /prof/scopes/{scopeId} */
-export function updateScope(scopeId: number, input: Partial<Omit<LearningScope, 'status'>>) { return USE_MOCK ? mockUpdateScope(scopeId, input) : liveUpdateScope(scopeId, input); }
+export function updateScope(scopeId: number, input: Partial<Omit<LearningScope, 'status'>>) { return isMockActive() ? mockUpdateScope(scopeId, input) : liveUpdateScope(scopeId, input); }
 /** A22 GET /prof/scopes/{scopeId} (+ 저장된 문제는 GET /prof/scopes/{scopeId}/ai/exercises) */
-export function getScope(scopeId: number) { return USE_MOCK ? mockGetScope(scopeId) : liveGetScope(scopeId); }
+export function getScope(scopeId: number) { return isMockActive() ? mockGetScope(scopeId) : liveGetScope(scopeId); }
 /** A23 POST /prof/scopes/{scopeId}/publish — 응답: { lessonId, scopeId, week, label, status } */
-export function publishScope(scopeId: number) { return USE_MOCK ? mockPublishScope(scopeId) : livePublishScope(scopeId); }
+export function publishScope(scopeId: number) { return isMockActive() ? mockPublishScope(scopeId) : livePublishScope(scopeId); }
 /** A24 POST /prof/scopes/ai/exercises */
-export function generateExercises(input: GenerateExercisesInput): Promise<GenerateExercisesResult> { return USE_MOCK ? mockGenerateExercises(input) : liveGenerateExercises(input); }
+export function generateExercises(input: GenerateExercisesInput): Promise<GenerateExercisesResult> { return isMockActive() ? mockGenerateExercises(input) : liveGenerateExercises(input); }

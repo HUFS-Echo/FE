@@ -14,6 +14,7 @@ function questionType(question: Question, index: number): GrammarQuestion['type'
   const byFormat: Partial<Record<Question['format'], GrammarQuestion['type']>> = { FORM_WRITE: 'form', FILL_BLANK: 'fill', FIX_PART: 'correct', REWRITE: 'rewrite' };
   return byFormat[question.format] ?? GRAMMAR_TYPES[index] ?? 'fill';
 }
+export function mapGrammarQuestion(question: Question, index: number): GrammarQuestion { return mapQuestion(question, index); }
 function mapQuestion(question: Question, index: number): GrammarQuestion { return { ...question, label: question.typeLabel ?? `문항 ${index + 1}`, instruction: question.instruction ?? '알맞은 답을 입력하세요.', prompt: question.prompt ?? question.sentence, type: questionType(question, index) }; }
 function fillGrammarSentence(prompt: string, answer: string, completeAnswer: string): string {
   if (/eu\s*\+\s*ser/i.test(prompt)) return `Eu ${answer.trim().replace(/[.!?]+$/, '')}.`;
@@ -35,7 +36,7 @@ function toSummary(subject: SubjectId, title: string, message: string, weekLabel
 }
 
 /** 제시문: 풀 때와 해설 볼 때 같은 모양을 씁니다. */
-function GrammarPrompt({ question, index }: { question: GrammarQuestion; index: number }) {
+export function GrammarPrompt({ question, index }: { question: GrammarQuestion; index: number }) {
   return index < 3
     ? <article className="grammar-prompt grammar-prompt--boo"><div className="grammar-prompt__owl" aria-hidden="true"><img src="/owls/boo-writing.png" alt="" draggable={false} /></div><img className="grammar-prompt__bubble" src="/grammar-assets/green-speech-bubble.svg" alt="" aria-hidden="true" /><div className="grammar-prompt__copy"><span>Boo <i aria-hidden="true">·</i> 제시문</span><p>{question.prompt}</p></div></article>
     : <article className="grammar-prompt grammar-prompt--plain"><span>제시 문장</span><p>{question.prompt}</p></article>;
@@ -43,7 +44,7 @@ function GrammarPrompt({ question, index }: { question: GrammarQuestion; index: 
 
 type AnswerProps = { question: GrammarQuestion; value: string; busy?: boolean; onChange?: (value: string) => void; onEnter?: () => void; review?: ReviewResult };
 /** 답안 영역. review가 있으면 같은 모양을 읽기 전용으로 보여 주고 정답·내 답을 표시합니다. */
-function GrammarAnswer({ question, value, busy = false, onChange, onEnter, review }: AnswerProps) {
+export function GrammarAnswer({ question, value, busy = false, onChange, onEnter, review }: AnswerProps) {
   if (question.choices?.length) {
     if (review) return <fieldset className="grammar-answer grammar-answer--choices practice-review__readonly"><legend>응답 선택</legend><div className="grammar-choice-list">{question.choices.map((option, optionIndex) => {
       const selected = value === option; const isAnswer = option === review.correctAnswer; const wrongPick = selected && !isAnswer;

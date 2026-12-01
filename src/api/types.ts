@@ -17,7 +17,22 @@ export type Course = { courseId: number; title: string; type: CourseType; typeLa
 export type StudentCourses = { language: string; level: string; courses: Course[] };
 export type ProfCourse = { courseId: number; title: string; type: CourseType; typeLabel: string; sections: Array<{ sectionId: number; name: string; studentCount: number; /** 프론트 제안: 교수 프로필에 현재 표시 중인 수업 코드를 연결합니다. */ classCode?: string }>; weeks: Array<{ week: number; status: ScopeStatus | null; startDate?: string; endDate?: string }> };
 export type ProfCourses = { courses: ProfCourse[]; current: { courseId: number; sectionId: number; week: number } };
-export type Question = { questionId: number; /** 서버 문항 id(예: "question-1"). 제출 multipart의 필드 이름으로 씁니다. */ itemId?: string; /** answerType이 CHOICE일 때 choices와 같은 순서의 선택지 id(제출은 id로 보냅니다). */ choiceIds?: string[]; format: QuestionFormat; sentence: string; answer: string; choices?: string[] | null; sourcePage?: number; /** 프론트 제안: 학습 화면에 맞춘 문항별 지시문입니다. */ instruction?: string; /** 프론트 제안: A21/A22/A24 생성 응답에 추가가 필요한 해설입니다. */ explanation?: string; /** 프론트 제안: 기존 학생 화면에서 사용하던 형식 라벨입니다. */ typeLabel?: string; /** 실제 제시 문장입니다. */ prompt?: string | null; /** 문장 내용과 분리된 제시 방식입니다. */ promptType?: 'audio' | 'boo' | 'sentence' | 'reading' | null; answerType?: AnswerType; audioUrl?: string | null };
+export type Question = { questionId: number; /** 서버 문항 id(예: "question-1"). 제출 multipart의 필드 이름으로 씁니다. */ itemId?: string; /** answerType이 CHOICE일 때 choices와 같은 순서의 선택지 id(제출은 id로 보냅니다). */ choiceIds?: string[]; format: QuestionFormat; sentence: string; answer: string; choices?: string[] | null; sourcePage?: number; /** 프론트 제안: 학습 화면에 맞춘 문항별 지시문입니다. */ instruction?: string; /** 프론트 제안: A21/A22/A24 생성 응답에 추가가 필요한 해설입니다. */ explanation?: string; /** 프론트 제안: 기존 학생 화면에서 사용하던 형식 라벨입니다. */ typeLabel?: string; /** 실제 제시 문장입니다. */ prompt?: string | null; /** 문장 내용과 분리된 제시 방식입니다. */ promptType?: 'audio' | 'boo' | 'sentence' | 'reading' | null; answerType?: AnswerType; audioUrl?: string | null } & QuestionEditFields;
+/** 프론트 제안: 문항 수정 API에 포함 요청 — 교수 문항 수정 팝업의 유형별 칸(A24/A21 명세에 없음) */
+export type QuestionEditFields = {
+  /** 화면이 쓰는 문항 유형. 서버 format과 별개로 목 저장에서 유형을 지키려고 둡니다. */
+  editFormat?: QuestionFormat;
+  passage?: string;
+  question?: string;
+  acceptedAnswers?: Array<{ text: string; partial?: boolean }>;
+  accentPartial?: boolean;
+  mustInclude?: string[];
+  rubric?: string;
+  exampleAnswer?: string;
+  pronunciationWords?: string[];
+  recordLimitSec?: number;
+  audioText?: string;
+};
 export type Correction = { correctionId: number; /** 자유 연습에서 나온 교정은 null입니다. */ week: number | null; tag: string; original: string; corrected: string; explanation: string; createdAt: string; /** 교수 처리 결과(미확인/AI 맞음/AI 오류/교수 수정 등). */ reviewStatus?: string | null; /** 프론트 제안: 맞춤 문제 유형을 위해 B8에 포함할 과목 식별자입니다. */ courseId?: number; /** 프론트 제안: 맞춤 연습에 표시할 과목명입니다. */ courseTitle?: string; /** 프론트 제안: 맞춤 문제 난이도에 사용할 오류 반복 횟수입니다. */ repeatCount?: number; /** mock 전용: B8 명세에 없는 신고 여부를 demoStore에서 계산합니다. */ reported?: boolean; /** 프론트 제안: B8에 포함 요청 — 틀렸던 문제 유형(예: 빈칸 채우기) */ questionType?: string; /** 프론트 제안: B8에 포함 요청 — 틀렸던 문제의 지시문 */ instruction?: string; /** 프론트 제안: B8에 포함 요청 — 틀렸던 문제의 제시 문장 */ prompt?: string };
 export type MockResponse<T> = { message: string; data: T };
 export type ErrorPayload = { code: number; error_code: string; message: string };

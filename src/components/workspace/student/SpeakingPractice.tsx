@@ -12,6 +12,7 @@ type SpeakingQuestion = Question & { label: string; instruction: string; prompt:
 const DEFAULT_SET_ID = 3;
 const WAVEFORM = [8, 14, 22, 14, 30, 17, 9, 22, 34, 21, 13, 25, 15, 8, 17, 28, 19, 10, 24, 14, 8, 17, 12, 7];
 function formatTime(seconds: number) { return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; }
+export function mapSpeakingQuestion(question: Question, index: number): SpeakingQuestion { return mapQuestion(question, index); }
 function mapQuestion(question: Question, index: number): SpeakingQuestion {
   const fallbackResponse: SpeakingQuestion['responseType'] = index === 2 || index === 3 ? 'recording' : question.choices?.length ? 'choice' : 'text';
   const promptType: SpeakingQuestion['promptType'] = question.promptType === 'audio' || question.promptType === 'boo' || question.promptType === 'sentence' ? question.promptType : question.audioUrl || index === 0 || index === 2 ? 'audio' : index === 3 ? 'sentence' : 'boo';
@@ -24,7 +25,7 @@ function toSummary(weekLabel: string, questions: SpeakingQuestion[], b6: SubmitR
 }
 
 /** 제시문(듣기·말풍선·제시 문장): 풀 때와 해설 볼 때 같은 모양을 씁니다. */
-function SpeakingPrompt({ question, playing, onPlay }: { question: SpeakingQuestion; playing: boolean; onPlay: () => void }) {
+export function SpeakingPrompt({ question, playing, onPlay }: { question: SpeakingQuestion; playing: boolean; onPlay: () => void }) {
   if (question.promptType === 'audio') return <article className="writing-flow__boo-prompt conversation-audio-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="conversation-audio-card"><span className="conversation-audio-card__label">에코의 음성 질문</span><div className="conversation-audio-card__controls"><button type="button" onClick={onPlay} disabled={playing} aria-label={`${question.prompt} 포르투갈어 음성 듣기`}><PlayIcon /> {playing ? '재생 중' : '질문 듣기'}</button><span>포르투갈어 음성</span></div><div className={`conversation-waveform${playing ? ' is-playing' : ''}`} aria-hidden="true">{WAVEFORM.map((height, waveIndex) => <i key={waveIndex} className={waveIndex < 11 ? 'is-active' : 'is-idle'} style={{ height: `${height}px`, animationDelay: `${(waveIndex % 7) * 0.08}s` }} />)}</div><span className="sr-only" lang="pt">{question.prompt}</span></div></article>;
   if (question.promptType === 'boo') return <article className="writing-flow__boo-prompt conversation-bubble-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="writing-flow__bubble"><span>에코</span><p lang="pt">{question.prompt}</p></div></article>;
   return <article className="writing-flow__reading-prompt conversation-sentence-prompt"><span>제시 문장</span><p lang="pt">{question.prompt}</p></article>;
@@ -34,7 +35,7 @@ type RecordingProps = { recording: boolean; seconds: number; recorded: boolean; 
 type ReviewRecordingProps = { hasAudio: boolean; duration?: number; playing: boolean; onPlay: () => void };
 type AnswerProps = { question: SpeakingQuestion; value: string; busy?: boolean; onChange?: (value: string) => void; record?: RecordingProps; review?: ReviewResult; reviewRecording?: ReviewRecordingProps };
 /** 답안 영역. review가 있으면 같은 모양을 읽기 전용으로 보여 주고 정답·내 답을 표시합니다. */
-function SpeakingAnswer({ question, value, busy = false, onChange, record, review, reviewRecording }: AnswerProps) {
+export function SpeakingAnswer({ question, value, busy = false, onChange, record, review, reviewRecording }: AnswerProps) {
   if (question.responseType === 'choice') {
     if (review) return <fieldset className="writing-flow__answer writing-flow__answer--choices practice-review__readonly"><legend>응답 선택</legend><div className="writing-flow__choice-list">{question.choices?.map((option) => {
       const selected = value === option; const isAnswer = option === review.correctAnswer; const wrongPick = selected && !isAnswer;

@@ -193,3 +193,79 @@
   cursor: not-allowed;
   opacity: 0.45;
 }
+
+/* 학습 범위 설정: 같은 화면 문제 미리보기 · 문항 수정 팝업 */
+.scope-preview { margin-top: 12px; padding: 18px; }
+.scope-preview--empty h2,
+.scope-preview__head h2 { color: #0d2e4e; font-size: 18px; font-weight: 700; }
+.scope-preview--empty p { margin-top: 12px; padding: 28px 18px; border: 1px dashed #d4cdbf; border-radius: 12px; color: #8a939e; font-size: 12px; line-height: 1.6; text-align: center; }
+.scope-preview__head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.scope-preview__meta { margin-left: auto; color: #6b7580; font-size: 12px; font-weight: 600; }
+.scope-preview__delete { color: #9a514c; font-size: 11.5px; text-decoration: underline; text-underline-offset: 3px; }
+.scope-preview__delete:disabled { color: #b8bec6; cursor: not-allowed; text-decoration: none; }
+.scope-preview__panel { overflow: hidden; padding: 18px 20px; border: 1px solid #e2dccf; border-radius: 12px; background: #fff; pointer-events: none; user-select: none; }
+.scope-preview__student { zoom: 0.72; max-width: none; margin: 0; padding: 0; }
+.scope-preview__student .grammar-practice__heading,
+.scope-preview__student .writing-flow__heading { animation: none; }
+.scope-preview__step { display: block; margin-bottom: 8px; color: #146e7a; font-family: var(--font-mono); font-size: 13px; font-weight: 600; }
+.scope-preview__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.scope-preview__nav { display: flex; gap: 6px; }
+.scope-preview__edit { min-height: 36px; padding: 0 16px; border-radius: 9px; background: #146e7a; color: #fff; font-size: 12px; font-weight: 700; }
+.scope-preview__edit:hover:not(:disabled) { background: #0f5862; }
+.scope-preview__edit:disabled { opacity: 0.45; cursor: not-allowed; }
+.scope-publish-row { margin-top: 12px; }
+.scope-publish-row .publish-trigger { width: 100%; }
+
+.scope-editor-backdrop { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(10, 26, 46, 0.38); }
+.scope-editor { display: flex; flex-direction: column; width: min(690px, 100%); max-height: calc(100svh - 40px); overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 30px 60px -30px rgba(10, 26, 46, 0.6); }
+.scope-editor__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 22px 26px 12px; }
+.scope-editor__eyebrow { color: #146e7a; font-size: 12px; font-weight: 700; }
+.scope-editor__head h2 { margin-top: 4px; color: #0d2e4e; font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
+.scope-editor__type { flex: none; margin-top: 4px; color: #6b7580; font-size: 13px; font-weight: 700; }
+.scope-editor .mock-notice--inline { margin: 0 26px 4px; }
+.scope-editor__body { display: grid; gap: 14px; overflow-y: auto; padding: 8px 26px 18px; }
+.scope-editor__field { display: grid; gap: 6px; }
+.scope-editor__label { color: #0d2e4e; font-size: 13.5px; font-weight: 700; }
+.scope-editor__input { width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid #e2dccf; border-radius: 10px; background: #fff; color: #0d2e4e; font: inherit; font-size: 14px; line-height: 1.5; resize: none; }
+.scope-editor__input:focus { outline: 2px solid rgba(20, 110, 122, 0.3); outline-offset: 1px; border-color: #146e7a; }
+.scope-editor__input--short { width: 90px; }
+.scope-editor__hint { color: #8a939e; font-size: 11.5px; line-height: 1.5; }
+.scope-editor__inline { display: flex; align-items: center; gap: 8px; color: #6b7580; font-size: 12.5px; }
+.scope-editor__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.scope-editor__choices.is-vertical { grid-template-columns: 1fr; }
+.scope-editor__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scope-editor__chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 6px 5px 11px; border-radius: 999px; background: #e2f2f3; color: #146e7a; font-size: 12.5px; font-weight: 600; }
+.scope-editor__chip.is-partial { background: #fdf1e2; color: #b26a1f; }
+.scope-editor__chip small { font-size: 11px; font-weight: 600; }
+.scope-editor__chip button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: inherit; font-size: 13px; line-height: 1; }
+.scope-editor__chip button:hover { background: rgba(0, 0, 0, 0.07); }
+.scope-editor__chip-add { padding: 5px 11px; border: 1px dashed #b9c4c9; border-radius: 999px; color: #4a5a6d; font-size: 12px; }
+.scope-editor__chip-input { width: 160px; padding: 5px 10px; border: 1px solid #146e7a; border-radius: 999px; font: inherit; font-size: 12.5px; }
+.scope-editor__toggle { display: flex; align-items: center; gap: 10px; color: #4a5a6d; font-size: 12.5px; cursor: pointer; }
+.scope-editor__toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.scope-editor__switch { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px; background: #cfd5dc; transition: background 0.2s; }
+.scope-editor__switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+.scope-editor__toggle input:checked + .scope-editor__switch { background: #146e7a; }
+.scope-editor__toggle input:checked + .scope-editor__switch::after { transform: translateX(14px); }
+.scope-editor__toggle input:focus-visible + .scope-editor__switch { outline: 2px solid rgba(20, 110, 122, 0.4); outline-offset: 2px; }
+.scope-editor__listen { flex: none; padding: 9px 12px; border: 1px solid #e2dccf; border-radius: 10px; background: #fff; color: #146e7a; font-size: 12px; font-weight: 700; }
+.scope-editor__error { margin: 0 26px 6px; }
+.scope-editor__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 26px 20px; border-top: 1px solid #efe9de; }
+.scope-editor__actions { display: flex; gap: 8px; }
+.scope-editor__save { min-height: 38px; padding: 0 18px; border-radius: 10px; background: #146e7a; color: #fff; font-size: 13px; font-weight: 700; }
+.scope-editor__save:hover { background: #0f5862; }
+
+/* 목업(예시) 데이터 안내 */
+.mock-notice { color: #8a6a3f; }
+.mock-notice--page { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; padding: 8px 16px; border: 1px solid #f0d2a8; border-radius: 10px; background: #fdf1e2; font-size: 12px; line-height: 1.5; }
+.mock-notice--page b { color: #b26a1f; }
+.mock-notice__retry { flex: none; color: #b26a1f; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.mock-notice--inline { padding: 7px 12px; border-radius: 8px; background: #fdf1e2; color: #b26a1f; font-size: 11.5px; }
+
+@media (max-width: 600px) {
+  .scope-editor__head { padding: 18px 18px 10px; }
+  .scope-editor__body { padding: 8px 18px 16px; }
+  .scope-editor__foot { padding: 12px 18px 16px; }
+  .scope-editor__head h2 { font-size: 22px; }
+  .scope-editor__actions { width: 100%; justify-content: flex-end; }
+}
