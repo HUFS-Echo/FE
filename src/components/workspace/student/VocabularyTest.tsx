@@ -15,13 +15,14 @@ export function VocabularyTest({ week, onQuit, onFinish }: Props) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  // 같은 주차의 풀던 테스트가 있으면 이어서 풀고, 없으면 새 테스트를 받습니다(서버가 부를 때마다 새로 섞어 줍니다).
+  // 풀던 테스트가 있으면 이어서 풀고, 없으면 새 테스트를 받습니다(서버가 부를 때마다 새로 섞어 줍니다).
   useEffect(() => {
     let active = true;
     setError(null);
     (async () => {
       const saved = getVocabProgress();
-      let next: VocabProgress | null = saved && saved.week === week && saved.questions.length > 0 ? saved : null;
+      // 풀던 테스트가 남아 있으면 어느 주차 탭에서 들어왔든 그대로 이어서 풉니다(결과를 저장하면 기록이 지워집니다).
+      let next: VocabProgress | null = saved && saved.questions.length > 0 ? saved : null;
       if (!next) {
         const created = await createVocabTest(week);
         if (!created.questions.length) throw new Error('출제할 단어가 없어요.');
@@ -30,7 +31,7 @@ export function VocabularyTest({ week, onQuit, onFinish }: Props) {
       }
       if (!active) return;
       setProgress(next);
-      setIndex(Math.min(Object.keys(next.answers).length, next.questions.length - 1));
+      setIndex(Math.min(next.index ?? Object.keys(next.answers).length, next.questions.length - 1));
     })().catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason : new Error('단어 테스트를 불러오지 못했어요.')); });
     return () => { active = false; };
   }, [week, attempt]);
@@ -68,21 +69,28 @@ export function VocabularyTest({ week, onQuit, onFinish }: Props) {
 
   const commit = useCallback((value: number | null) => {
     if (!progress || progress.answers[String(index)] !== undefined) return null;
-    const next: VocabProgress = { ...progress, answers: { ...progress.answers, [String(index)]: value } };
+    const next: VocabProgress = { ...progress, answers: { ...progress.answers, [String(index)]: value }, index };
     saveVocabProgress(next);
     setProgress(next);
     return next;
   }, [index, progress]);
 
+  // 어느 문제를 보고 있었는지도 저장해 두어, 나갔다 오거나 새로고침해도 그 문제에서 이어집니다.
+  const moveTo = useCallback((nextIndex: number, current: VocabProgress) => {
+    saveVocabProgress({ ...current, index: nextIndex });
+    setProgress((value) => value && { ...value, index: nextIndex });
+    setIndex(nextIndex);
+  }, []);
+
   const goNext = useCallback(() => {
     if (!progress) return;
-    if (isLastQuestion) void finish(progress); else setIndex((value) => value + 1);
-  }, [finish, isLastQuestion, progress]);
+    if (isLastQuestion) void finish(progress); else moveTo(index + 1, progress);
+  }, [finish, index, isLastQuestion, moveTo, progress]);
 
   function skip() {
     const next = commit(null);
     if (!next) return;
-    if (isLastQuestion) void finish(next); else setIndex((value) => value + 1);
+    if (isLastQuestion) void finish(next); else moveTo(index + 1, next);
   }
 
   // 키보드: 1~4로 보기 선택, 선택 후 Enter로 다음 문제

@@ -82,7 +82,7 @@ export async function getVocabAudioUrl(wordId: number): Promise<string> {
 const PROGRESS_KEY = 'hufs-echo.vocab.progress.v2';
 const RESULT_KEY = 'hufs-echo.vocab.last-result.v2';
 /** answers의 키는 문제 번호(0부터), 값은 고른 보기 번호(건너뛰었으면 null) */
-export type VocabProgress = { week: number | null; questions: VocabTestQuestion[]; answers: Record<string, number | null> };
+export type VocabProgress = { week: number | null; questions: VocabTestQuestion[]; answers: Record<string, number | null>; /** 마지막으로 보던 문제 번호(0부터). 없으면 푼 문제 수 */ index?: number };
 export type VocabStoredResult = { week: number | null; result: VocabSubmitResult; wrongIds: number[] };
 function readJson<T>(key: string): T | null { try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; } }
 function writeJson(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 저장 공간이 없어도 화면은 계속 동작 */ } }
