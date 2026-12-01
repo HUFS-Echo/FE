@@ -133,11 +133,10 @@ export function getUserSettings() {
 /** A10 PATCH /users/me/settings — Bearer(학생만) */
 export function updateUserSettings(patch: { notifications?: Partial<Notifications> }) {
   return request<{ notifications: Notifications }>('A10', () => { const current = getDemoState().studentSettings.notifications as Notifications; const notifications = { ...current, ...patch.notifications }; updateDemoState((state) => ({ ...state, studentSettings: { ...state.studentSettings, notifications } })); return { notifications }; }, async () => {
-    // 부분 수정 요청이어도 서버에는 전체 notifications 객체를 보냅니다.
-    const current = await fetchRequest<{ notifications: Notifications }>({ method: 'GET', path: '/users/me/settings' });
-    const notifications = { ...current.notifications, ...patch.notifications };
-    const saved = await fetchRequest<{ notifications?: Notifications } | null>({ method: 'PATCH', path: '/users/me/settings', body: { notifications } });
-    return { notifications: saved?.notifications ?? notifications };
+    // 명세대로 바뀐 필드만 보냅니다. 서버는 보내지 않은 항목은 그대로 두고, 바뀐 뒤 전체 설정(notifications, consent)을 돌려줘요.
+    const saved = await fetchRequest<{ notifications?: Notifications } | null>({ method: 'PATCH', path: '/users/me/settings', body: { notifications: patch.notifications } });
+    if (saved?.notifications) return { notifications: saved.notifications };
+    return { notifications: (await fetchRequest<{ notifications: Notifications }>({ method: 'GET', path: '/users/me/settings' })).notifications };
   }, '설정을 수정했어요.');
 }
 /** A11 GET /users/me/export?format=json|csv — Bearer(학생만). 서버가 파일을 그대로 내려줍니다. */
