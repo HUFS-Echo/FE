@@ -1047,3 +1047,197 @@
     font-size: 7px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   Course confirm (회원가입 직후 "수강 과목 확인")
+   레이아웃은 회원가입 화면(login, login__card--signup)을 그대로 씁니다.
+   -------------------------------------------------------------------------- */
+.course-confirm__title {
+  color: #eef4ff;
+  font-size: 35px;
+  font-weight: 700;
+}
+.course-confirm__sub {
+  color: #7e92b8;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.course-confirm__pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 14px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #13244a;
+  color: #a9cdf5;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+.course-confirm__state:not(:empty) {
+  margin-top: 18px;
+}
+/* 어두운 배경에서도 읽히도록 기존 API 상태 박스 색만 맞춥니다. */
+.course-confirm .api-state {
+  border-color: rgba(91, 141, 239, 0.25);
+  background: #13244a;
+  color: #a9cdf5;
+}
+.course-confirm .api-state--loading,
+.course-confirm .api-state--empty {
+  color: #7e92b8;
+}
+.course-confirm .api-state--error .btn-ghost {
+  border: 1px solid rgba(91, 141, 239, 0.45);
+  border-radius: 8px;
+  background: transparent;
+  color: #eef4ff;
+}
+.course-confirm__list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.course-confirm__card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 65px;
+  padding: 0 16px;
+  border: 1px solid rgba(91, 141, 239, 0.25);
+  border-radius: 10px;
+  background: #13244a;
+  cursor: pointer;
+  transition:
+    border-color 0.2s,
+    opacity 0.2s;
+}
+.course-confirm__card.is-checked {
+  border-color: #5b8def;
+}
+.course-confirm__card:not(.is-checked) .course-confirm__copy,
+.course-confirm__card:not(.is-checked) .course-confirm__code {
+  opacity: 0.55;
+}
+.course-confirm__card.is-disconnected {
+  cursor: not-allowed;
+}
+.course-confirm__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.course-confirm__box {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid rgba(91, 141, 239, 0.6);
+  border-radius: 5px;
+  color: transparent;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.course-confirm__box svg {
+  width: 12px;
+  height: 12px;
+}
+.course-confirm__card.is-checked .course-confirm__box {
+  border-color: #5b8def;
+  background: #5b8def;
+  color: #fff;
+}
+.course-confirm__input:focus-visible + .course-confirm__box {
+  outline: 2px solid #a9cdf5;
+  outline-offset: 2px;
+}
+.course-confirm__input:disabled + .course-confirm__box {
+  opacity: 0.5;
+}
+.course-confirm__copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.course-confirm__copy b {
+  color: #eef4ff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.course-confirm__copy small {
+  overflow: hidden;
+  color: #7e92b8;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.course-confirm__side {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.course-confirm__code {
+  color: #a9cdf5;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+}
+.course-confirm__badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 180, 180, 0.12);
+  color: #ffb4b4;
+  font-size: 9.5px;
+  font-weight: 650;
+}
+.course-confirm__note {
+  margin-top: 14px;
+  color: #7e92b8;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.course-confirm__home {
+  display: block;
+  margin: 12px auto 0;
+  color: #a9cdf5;
+  font-size: 12px;
+  font-weight: 650;
+}
+.course-confirm__more {
+  margin-top: 18px;
+  color: #7e92b8;
+  font-size: 12px;
+  text-align: center;
+}
+.course-confirm__more button {
+  margin-left: 6px;
+  color: #a9cdf5;
+  font-size: 12px;
+  font-weight: 650;
+}
+.course-confirm__more button::after {
+  content: ' →';
+}
+.course-confirm__more button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 560px) {
+  .course-confirm__title {
+    font-size: 30px;
+  }
+}

@@ -3287,8 +3287,9 @@
 }
 
 .week-card.is-active {
-  border-color: #b9cfe6;
-  box-shadow: 0 0 0 3px rgba(46, 95, 163, 0.07), var(--shadow-sm);
+  /* 진행 중 주차: 청록 테두리 */
+  border-color: #146e7a;
+  box-shadow: 0 0 0 3px rgba(20, 110, 122, 0.07), var(--shadow-sm);
 }
 
 .week-card.is-locked {
@@ -3311,7 +3312,8 @@
 }
 
 .week-card.is-active .week-card__no {
-  color: var(--blue);
+  /* 주차 번호는 다른 카드와 같은 색 */
+  color: var(--line-strong);
 }
 
 .week-card__status {
@@ -3328,8 +3330,8 @@
 }
 
 .week-card__status.is-active {
-  background: var(--blue-soft);
-  color: var(--blue);
+  background: #e2f2f3;
+  color: #146e7a;
 }
 
 .week-card h3 {
@@ -3381,6 +3383,22 @@
   color: #fff;
 }
 
+.week-card__btn.is-active {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 7px;
+  border-color: #146e7a;
+  background: #146e7a;
+  color: #fff;
+  font-weight: 700;
+}
+.week-card__btn.is-active:hover {
+  border-color: #0f5862;
+  background: #0f5862;
+  color: #fff;
+}
 .week-card__locked {
   display: flex;
   align-items: center;
