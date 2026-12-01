@@ -21,7 +21,8 @@ export function StudentCoursePicker({ subject, variant, onChange }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const courses = coursesApi.data?.courses ?? [];
-  const menuCourses: Course[] = coursesApi.error ? Object.values(fallback) : courses;
+  // 연결을 끊은 과목(수강 과목 확인에서 체크 해제 등)은 과목 선택에 보이지 않게 합니다. 다시 연결은 마이페이지에서 "연결 필요"로 안내합니다.
+  const menuCourses: Course[] = coursesApi.error ? Object.values(fallback) : courses.filter((course) => course.enrolled);
   const current = courses.find((course) => subjectForType[course.type] === subject) ?? fallback[subject];
   const currentSubject = subjectForType[current.type];
 
