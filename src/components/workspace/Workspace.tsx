@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Wordmark } from '../Wordmark';
 import { getProfessorCourses } from '../../api/profCourses';
+import { getStudentCourses } from '../../api/studentCourses';
 import { refreshToken, updateMe } from '../../api/auth';
 import { USE_MOCK } from '../../api/client';
 import { ApiErrorState, ApiLoadingState, useApi } from '../../api/useApi';
@@ -127,6 +128,10 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
     if (USE_MOCK) return;
     void updateMe({ language: next === 'en' ? 'EN' : 'KO' }).then(() => refreshToken()).catch(() => undefined);
   };
+  // 수강 가능한 과목이 하나도 없는 학생(포르투갈어과가 아닌 계정 등)에게는 포르투갈어 표시를 숨깁니다.
+  const studentCoursesApi = useApi(() => isStudent ? getStudentCourses() : Promise.resolve(null), [session.email, isStudent]);
+  const noStudentCourses = isStudent && !!studentCoursesApi.data && !studentCoursesApi.data.courses.some((course) => course.enrolled);
+  useEffect(() => { const refresh = () => studentCoursesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [studentCoursesApi.retry]);
   const professorCoursesApi = useApi<ProfCourses>(() => isStudent ? Promise.resolve({ courses: [], current: { courseId: 1, sectionId: 1, week: 3 } }) : getProfessorCourses(), [session.email, isStudent]);
   const displayLanguage: ProfessorLanguage = isStudent ? 'ko' : professorLanguage;
   const t = (text: string) => translateProfessorText(displayLanguage, text);
@@ -201,7 +206,9 @@ export function Workspace({ session, path, onNavigate, onSessionUpdate, onLogout
                 <Wordmark compact />
               </button>
               <span className="workspace__divider" aria-hidden="true" />
-              <span className="course-chip"><img src="/flags/pt.png" alt="" aria-hidden="true" width={16} height={11} style={{ borderRadius: 2, objectFit: 'cover', display: 'block' }} /> PT · {t('포르투갈어')}</span>
+              {noStudentCourses
+                ? <span className="course-chip">{t('지금 수강할 수 있는 자료가 없습니다')}</span>
+                : <span className="course-chip"><img src="/flags/pt.png" alt="" aria-hidden="true" width={16} height={11} style={{ borderRadius: 2, objectFit: 'cover', display: 'block' }} /> PT · {t('포르투갈어')}</span>}
             </div>
             <div className="workspace__tools">
               {!isStudent && (
