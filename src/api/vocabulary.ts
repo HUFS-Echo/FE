@@ -42,8 +42,18 @@ export function getTodayVocab() {
   return request<VocabWord>('VOCAB2', () => mockToday(), () => fetchRequest<VocabWord>({ method: 'GET', path: '/student/vocab/today' }));
 }
 /** GET /student/vocab/test — 고른 주차 단어를 전부 섞어 출제. week가 없으면 전체 */
-export function createVocabTest(week?: number | null) {
-  return request<{ questions: VocabTestQuestion[] }>('VOCAB3', () => mockTest(week ?? undefined), () => fetchRequest<{ questions: VocabTestQuestion[] }>({ method: 'GET', path: '/student/vocab/test', query: { week: week ?? undefined } }));
+export async function createVocabTest(week?: number | null) {
+  const data = await request<{ questions: VocabTestQuestion[] }>('VOCAB3', () => mockTest(week ?? undefined), () => fetchRequest<{ questions: VocabTestQuestion[] }>({ method: 'GET', path: '/student/vocab/test', query: { week: week ?? undefined } }));
+  // 서버가 섞어 주지만, 화면에서도 문제 순서와 보기 순서를 한 번 더 섞습니다(정답 위치 answerIndex는 보기가 움직인 만큼 맞춰 줍니다).
+  return { ...data, questions: shuffleQuestions(data.questions) };
+}
+/** 문제 순서와 각 문제의 보기 순서를 무작위로 섞고, 섞인 보기에 맞게 answerIndex를 다시 계산합니다. */
+export function shuffleQuestions(questions: VocabTestQuestion[]): VocabTestQuestion[] {
+  return shuffle(questions).map((question) => {
+    const answer = question.options[question.answerIndex];
+    const options = shuffle(question.options);
+    return { ...question, options, answerIndex: Math.max(0, options.indexOf(answer)) };
+  });
 }
 /** POST /student/vocab/mistakes — 테스트를 마칠 때 한 번만 호출. 점수 기록 + 틀린 단어 갱신 */
 export function submitVocabResult(body: VocabSubmit) {
@@ -69,16 +79,32 @@ export async function getVocabAudioUrl(wordId: number): Promise<string> {
 }
 
 /* ── 화면 쪽 저장(서버 API 아님): 이어 풀기 · 결과 화면 복원 ─────────────── */
-const PROGRESS_KEY = 'hufs-echo.vocab.progress.v2';
+const PROGRESS_KEY = 'hufs-echo.vocab.progress.v3';
+const LAST_WEEK_KEY = 'hufs-echo.vocab.last-week.v1';
 const RESULT_KEY = 'hufs-echo.vocab.last-result.v2';
 /** answers의 키는 문제 번호(0부터), 값은 고른 보기 번호(건너뛰었으면 null) */
-export type VocabProgress = { week: number | null; questions: VocabTestQuestion[]; answers: Record<string, number | null> };
+export type VocabProgress = { week: number | null; questions: VocabTestQuestion[]; answers: Record<string, number | null>; /** 마지막으로 보던 문제 번호(0부터). 없으면 푼 문제 수 */ index?: number };
 export type VocabStoredResult = { week: number | null; result: VocabSubmitResult; wrongIds: number[] };
 function readJson<T>(key: string): T | null { try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; } }
 function writeJson(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 저장 공간이 없어도 화면은 계속 동작 */ } }
-export const getVocabProgress = () => readJson<VocabProgress>(PROGRESS_KEY);
-export const saveVocabProgress = (progress: VocabProgress) => writeJson(PROGRESS_KEY, progress);
-export const clearVocabProgress = () => localStorage.removeItem(PROGRESS_KEY);
+/** 풀던 테스트는 주차(전체 포함)마다 따로 저장해서, 주차별로 각자 이어 풀 수 있습니다. */
+const weekKey = (week: number | null) => String(week ?? 'all');
+const readAllProgress = () => readJson<Record<string, VocabProgress>>(PROGRESS_KEY) ?? {};
+export const getVocabProgress = (week: number | null) => readAllProgress()[weekKey(week)] ?? null;
+export function saveVocabProgress(progress: VocabProgress) {
+  writeJson(PROGRESS_KEY, { ...readAllProgress(), [weekKey(progress.week)]: progress });
+  try { localStorage.setItem(LAST_WEEK_KEY, weekKey(progress.week)); } catch { /* 저장 공간이 없어도 화면은 계속 동작 */ }
+}
+export function clearVocabProgress(week: number | null) {
+  const all = readAllProgress();
+  delete all[weekKey(week)];
+  writeJson(PROGRESS_KEY, all);
+}
+/** 마지막으로 풀던 테스트의 주차(전체면 null). 새로고침 후 어느 테스트로 돌아갈지 정할 때 씁니다. */
+export function getLastVocabWeek(): number | null {
+  const value = localStorage.getItem(LAST_WEEK_KEY);
+  return value && value !== 'all' && Number.isFinite(Number(value)) ? Number(value) : null;
+}
 export const getStoredVocabResult = () => readJson<VocabStoredResult>(RESULT_KEY);
 export const saveStoredVocabResult = (value: VocabStoredResult) => writeJson(RESULT_KEY, value);
 
