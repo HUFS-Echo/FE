@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Session } from '../../../lib/session';
 import { getMe, updateMe, getUserSettings, updateUserSettings } from '../../../api/auth';
-import { getStudentCourses, leaveCourse } from '../../../api/studentCourses';
+import { getStudentCourses } from '../../../api/studentCourses';
 import { useApi, ApiEmptyState, ApiErrorState, ApiLoadingState } from '../../../api/useApi';
-import type { Course } from '../../../api/types';
 import { deleteMaterial, getMaterialFileUrl, getMaterials, uploadMaterial } from '../../../api/materials';
 import { USE_MOCK } from '../../../api/client';
 import { getProfessorCourses } from '../../../api/profCourses';
@@ -29,11 +28,10 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
   const [deptYear, setDeptYear] = useState(`${session.department} · ${session.year || '2학년'}`);
   const [settingsOverride, setSettingsOverride] = useState<Partial<StudentSettings['notifications']> | null>(null);
   const [saving, setSaving] = useState(false);
-  const [modal, setModal] = useState<Course | null>(null);
   const settings = settingsApi.data;
   const notifications = { ...settings?.notifications, ...settingsOverride };
-  // 연결이 끊긴 과목도 enrolled=false로 내려와서 '연결 필요'로 보여 줍니다.
-  const courses = coursesApi.data?.courses ?? [];
+  // 연결이 끊긴 과목(enrolled=false)은 다시 연결할 방법이 없어서 과목 선택 메뉴처럼 목록에서 뺍니다.
+  const courses = (coursesApi.data?.courses ?? []).filter((course) => course.enrolled);
   const visibleProfile = profileApi.data;
   useEffect(() => {
     if (!visibleProfile) return;
@@ -59,16 +57,6 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
       setSettingsOverride(result.notifications);
     } catch (error) { onToast(error instanceof Error ? error.message : '설정을 저장하지 못했어요.'); }
   }
-  async function confirmLeave() {
-    if (!modal) return;
-    try {
-      await leaveCourse(modal.courseId);
-      coursesApi.retry();
-      window.dispatchEvent(new Event('hufs-demo-change')); // 사이드바 과목 선택도 새로 불러오게 합니다.
-      onToast(`${modal.title} 과목에서 나왔어요.`);
-      setModal(null);
-    } catch (error) { onToast(error instanceof Error ? error.message : '과목 연결을 해제하지 못했어요.'); }
-  }
 
   const displayName = visibleProfile?.name ?? name;
   const profileSession: Session = { ...session, name: displayName, department: visibleProfile?.department ?? deptYear.split(' · ')[0], year: visibleProfile?.year ?? deptYear.split(' · ').slice(1).join(' · '), avatar: '/owls/football.png' };
@@ -84,7 +72,7 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
         {coursesApi.loading ? <ApiLoadingState label="수강 과목을 불러오는 중…" /> : coursesApi.error ? <ApiErrorState error={coursesApi.error} onRetry={coursesApi.retry} /> : courses.length === 0 ? <ApiEmptyState message="연결된 수강 과목이 없어요." /> : <div className="course-profile-list">{courses.map((course) => {
           const typeLabel = course.type === 'GRAMMAR' ? '문법·문제 풀이' : course.typeLabel;
           const scopeTitle = course.currentScopeTitle ?? '학습 범위 없음';
-          return <article key={course.courseId}><div><b>{course.title}</b><span>{typeLabel} · {course.code} · {course.professorName ?? '김교수'} · {course.section ?? '01분반'}</span><small>이번 주 · {scopeTitle}</small></div>{course.enrolled ? <button onClick={() => setModal(course)}>과목 나가기</button> : <button disabled>연결 필요</button>}</article>;
+          return <article key={course.courseId}><div><b>{course.title}</b><span>{typeLabel} · {course.code} · {course.professorName ?? '김교수'} · {course.section ?? '01분반'}</span><small>이번 주 · {scopeTitle}</small></div></article>;
         })}</div>}
       </Section>
     </div><div className="profile-column">
@@ -93,7 +81,6 @@ export function StudentProfile({ session, onSessionUpdate, onToast, onLogout }: 
       </Section>
       <Section title="계정"><div className="account-actions"><button className="btn-danger" onClick={onLogout}>로그아웃</button></div></Section>
     </div></div>
-    {modal && <div className="modal-backdrop" onClick={() => setModal(null)}><div className="simple-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={() => setModal(null)}>×</button><h2>과목에서 나갈까요?</h2><p>{`${modal.title} 과목 연결을 해제할까요?`}</p><div className="prof-actions"><button className="btn-ghost" onClick={() => setModal(null)}>취소</button><button className="btn-solid" onClick={() => void confirmLeave()}>과목 나가기</button></div></div></div>}
   </div>;
 }
 
