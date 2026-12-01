@@ -230,6 +230,19 @@ export const OTHER_MISSIONS: Record<SubjectId, OtherMission[]> = {
 /* Reading                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 목(mock) 전용 채점 결과. "정답과 해설" 화면에서 정답 · 오답 · 부분 교정 · 답 안 함 카드를 모두 확인할 수 있도록
+ * 서술형 문항은 입력한 답과 상관없이 이 결과로 채점합니다(객관식은 실제로 고른 보기로 채점해요). 실서버 모드에서는 쓰지 않아요.
+ */
+export type MockReviewResult = {
+  status: 'correct' | 'wrong' | 'partial' | 'skipped';
+  /** 내 답안(포르투갈어 문장은 포르투갈어로). 답 안 함이면 빈 문자열 */
+  myAnswer: string;
+  /** 피드백 한 줄 요약(한국어) */
+  feedback?: string;
+  /** 부분 교정일 때 고친 문장(서버 corrections의 corrected 역할) */
+  corrected?: string;
+};
 export type ReadingQuestionType = 'form' | 'fill' | 'correct' | 'choice' | 'rewrite';
 
 export type ReadingQuestion = {
@@ -242,6 +255,7 @@ export type ReadingQuestion = {
   options?: string[];
   explanation: string;
   source: string;
+  mockResult?: MockReviewResult;
 };
 
 export const READING_QUESTIONS: ReadingQuestion[] = [
@@ -249,31 +263,35 @@ export const READING_QUESTIONS: ReadingQuestion[] = [
     id: 'grammar-form-ser-eu', type: 'form', label: '형태 쓰기',
     instruction: '동사 ser를 주어 eu에 맞는 직설법 현재형으로 쓰세요.',
     prompt: 'eu + ser', answer: 'sou',
-    explanation: '동사 ser는 eu와 함께 사용할 때 sou로 변화해요.', source: 'eu + ser',
+    explanation: '동사 ser는 eu와 함께 사용할 때 sou로 변화해요. 잘한 점: 주어에 맞는 1인칭 형태를 정확히 골랐어요.', source: 'eu + ser',
+    mockResult: { status: 'correct', myAnswer: 'sou' },
   },
   {
     id: 'grammar-fill-varanda', type: 'fill', label: '빈칸 채우기',
-    instruction: '명사의 성과 수에 맞는 부정관사를 써 보세요.',
+    instruction: '제시문을 읽고 빈칸에 알맞은 부정관사를 쓰세요.',
     prompt: 'Na minha casa, tem ___ varanda.', answer: 'uma',
-    explanation: 'varanda는 여성 단수 명사이므로 부정관사 uma를 써요.', source: 'Na minha casa, tem uma varanda.',
+    explanation: 'varanda는 여성 단수 명사이므로 부정관사 uma를 써요. um은 남성 명사 앞에 써요.', source: 'Na minha casa, tem uma varanda.',
+    mockResult: { status: 'wrong', myAnswer: 'um', feedback: '명사의 성을 다시 확인해 보세요.' },
   },
   {
     id: 'grammar-correct-estar', type: 'correct', label: '한 부분 고치기',
     instruction: '지금의 상태를 나타내도록, 대괄호 안의 동사만 고쳐 쓰세요.',
     prompt: 'O quarto [é] arrumado agora.', answer: 'está',
-    explanation: '정돈된 현재 상태를 나타내므로 ser가 아니라 estar를 써요.', source: 'O quarto está arrumado agora.',
+    explanation: '정돈된 현재 상태를 나타내므로 ser가 아니라 estar를 써요. agora(지금)가 있으면 일시적인 상태라는 신호예요.', source: 'O quarto está arrumado agora.',
+    mockResult: { status: 'skipped', myAnswer: '' },
   },
   {
     id: 'grammar-rewrite-cozinha', type: 'rewrite', label: '문장 바꾸기',
     instruction: '주어를 A cozinha로 바꾸고, 뜻이 유지되도록 문장 전체를 다시 쓰세요.',
     prompt: 'O banheiro está sujo.', answer: 'A cozinha está suja.',
-    explanation: '주어가 여성형인 A cozinha로 바뀌므로 형용사도 suja로 일치시켜요.', source: 'A cozinha está suja.',
+    explanation: '주어가 여성형인 A cozinha로 바뀌므로 형용사도 suja로 일치시켜요. 잘한 점: 주어와 동사 está는 정확하게 바꿨어요.', source: 'A cozinha está suja.',
+    mockResult: { status: 'partial', myAnswer: 'A cozinha está sujo.', corrected: 'A cozinha está suja.', feedback: '형용사 한 단어만 고치면 정답이에요.' },
   },
   {
     id: 'grammar-choice-escritorio', type: 'choice', label: '객관식',
     instruction: '빈칸에 들어갈 부정관사를 골라 보세요.',
     prompt: 'No meu apartamento, tem ___ escritório.', answer: 'um', options: ['uma', 'um', 'uns'],
-    explanation: 'escritório는 남성 단수 명사이므로 부정관사 um을 써요.', source: 'No meu apartamento, tem um escritório.',
+    explanation: 'escritório는 남성 단수 명사이므로 부정관사 um을 써요. uma는 여성, uns는 남성 복수 명사 앞에 써요.', source: 'No meu apartamento, tem um escritório.',
   },
 ];
 
