@@ -141,6 +141,7 @@ const english: Record<string, string> = {
   '접기': 'Show Less',
   '수정': 'Edit',
   '삭제': 'Delete',
+  '보기': 'View',
   'AI 연습 수정': 'Edit AI Exercise',
   '연습 내용 편집': 'Edit Exercise',
   '문장': 'Sentence',

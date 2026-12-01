@@ -4,7 +4,8 @@ import { getMe, updateMe, getUserSettings, updateUserSettings } from '../../../a
 import { getStudentCourses, leaveCourse } from '../../../api/studentCourses';
 import { useApi, ApiEmptyState, ApiErrorState, ApiLoadingState } from '../../../api/useApi';
 import type { Course } from '../../../api/types';
-import { deleteMaterial, getMaterials, uploadMaterial } from '../../../api/materials';
+import { deleteMaterial, getMaterialFileUrl, getMaterials, uploadMaterial } from '../../../api/materials';
+import { USE_MOCK } from '../../../api/client';
 import { getProfessorCourses } from '../../../api/profCourses';
 import { useProfessorLanguage } from '../professor/ProfessorLanguageContext';
 
@@ -121,6 +122,15 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
     } catch (error) { onToast(error instanceof Error ? error.message : '프로필을 저장하지 못했어요.'); }
     finally { setSaving(false); }
   }
+  async function viewMaterial(materialId: number) {
+    // 팝업 차단을 피하려고 탭을 먼저 열고, PDF를 받아 오면 그 탭에 보여 줍니다.
+    const tab = window.open('', '_blank');
+    try {
+      const url = await getMaterialFileUrl(materialId);
+      if (tab) tab.location.href = url; else window.open(url, '_blank');
+      window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+    } catch (error) { tab?.close(); onToast(error instanceof Error ? error.message : '강의자료를 열지 못했어요.'); }
+  }
   async function removeMaterial(materialId: number, fileName: string, used: number) {
     const warning = used ? `이 자료를 사용하는 범위 ${used}개가 있어요. 그래도 삭제할까요?` : `${fileName}을 삭제할까요?`;
     if (!window.confirm(warning)) return;
@@ -150,7 +160,7 @@ export function ProfessorProfile({ session, onSessionUpdate, onToast, onLogout }
     </Section>
   </div><div className="profile-column">
     <Section title={t('강의자료 보관함')} desc={t('PDF 파일 메타데이터는 이 기기에만 저장됩니다.')}>
-      {materialsApi.loading ? <ApiLoadingState label={t('강의자료를 불러오는 중…')} /> : materialsApi.error ? <ApiErrorState error={materialsApi.error} onRetry={materialsApi.retry} /> : <div className="file-list">{materials.length ? materials.map((file) => { const uploadedDate = file.uploadedAt?.slice(5, 10).replace('-', '.') ?? '—'; return <article key={file.materialId}><span className="pdf-icon">PDF</span><div><b>{file.fileName}</b><small>{language === 'en' ? `${file.pageCount} pages · Used by ${file.usedScopeCount ?? 0} scopes · Uploaded ${uploadedDate}` : `${file.pageCount}쪽 · 사용 중인 범위 ${file.usedScopeCount ?? 0}개 · ${uploadedDate} 업로드`}</small></div><button onClick={() => void removeMaterial(file.materialId, file.fileName, file.usedScopeCount ?? 0)}>{t('삭제')}</button></article>; }) : <ApiEmptyState message={t('저장된 강의자료가 없어요.')} />}</div>}
+      {materialsApi.loading ? <ApiLoadingState label={t('강의자료를 불러오는 중…')} /> : materialsApi.error ? <ApiErrorState error={materialsApi.error} onRetry={materialsApi.retry} /> : <div className="file-list">{materials.length ? materials.map((file) => { const uploadedDate = file.uploadedAt?.slice(5, 10).replace('-', '.') ?? '—'; return <article key={file.materialId}><span className="pdf-icon">PDF</span><div><b>{file.fileName}</b><small>{language === 'en' ? `${file.pageCount} pages · Used by ${file.usedScopeCount ?? 0} scopes · Uploaded ${uploadedDate}` : `${file.pageCount}쪽 · 사용 중인 범위 ${file.usedScopeCount ?? 0}개 · ${uploadedDate} 업로드`}</small></div>{!USE_MOCK && file.fileUrl && <button onClick={() => void viewMaterial(file.materialId)}>{t('보기')}</button>}<button onClick={() => void removeMaterial(file.materialId, file.fileName, file.usedScopeCount ?? 0)}>{t('삭제')}</button></article>; }) : <ApiEmptyState message={t('저장된 강의자료가 없어요.')} />}</div>}
       <label className="btn-ghost upload-label">{uploading ? t('올리는 중…') : t('＋ 새 PDF 올리기')}<input type="file" accept="application/pdf" disabled={uploading} onChange={(event) => { void addMaterial(event.target.files?.[0]); event.target.value = ''; }} /></label>
     </Section>
     <Section title="계정"><button className="btn-danger" onClick={onLogout}>로그아웃</button></Section>
