@@ -15,10 +15,10 @@ function mapQuestion(question: Question, index: number): WritingQuestion {
   const promptType = question.promptType === 'boo' ? 'boo' : 'reading';
   return { ...question, label: question.typeLabel ?? `문항 ${index + 1}`, instruction: question.instruction ?? '글을 읽고 답을 작성하세요.', prompt: question.sentence, promptType, promptLabel: promptType === 'boo' ? 'Boo' : '읽을 글', responseType: question.answerType === 'CHOICE' || Boolean(question.choices?.length) ? 'choice' : 'text', placeholder: question.answerType === 'CHOICE' || question.choices?.length ? '' : '여기에 답을 적어 보세요' };
 }
-function toSummary(weekLabel: string, questions: WritingQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary, answeredCount: number): SummaryData {
+function toSummary(weekLabel: string, questions: WritingQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary, answeredCount: number, attemptId: string): SummaryData {
   // "오늘 틀린 문제": 서버 교정을 그대로 쓰고, 교정이 없는 틀린 문항은 내 답 → 정답으로 덧붙입니다.
   const corrections = collectWrongLines(questions, b6, (result) => ({ original: result.myAnswer, corrected: result.answer }));
-  return { subject: 'writing', weekLabel, title: b7.title || 'Muito bem!', message: '작문·독해 5문항을 풀고 예시 답안과 해설을 확인했어요.', stats: [{ label: '제출 문항', value: String(b6.summary.total), suffix: `/ ${b6.summary.total}` }, { label: '작성 답변', value: String(answeredCount), suffix: '문항' }, { label: '연습 시간', value: String(b6.summary.elapsedMinutes), suffix: '분' }], corrections, responseData: { results: b6.results, completion: b7 } };
+  return { subject: 'writing', weekLabel, title: b7.title || 'Muito bem!', message: '작문·독해 5문항을 풀고 예시 답안과 해설을 확인했어요.', stats: [{ label: '제출 문항', value: String(b6.summary.total), suffix: `/ ${b6.summary.total}` }, { label: '작성 답변', value: String(answeredCount), suffix: '문항' }, { label: '연습 시간', value: String(b6.summary.elapsedMinutes), suffix: '분' }], corrections, responseData: { results: b6.results, completion: b7 }, attemptId };
 }
 
 /** 제시문: 풀 때와 해설 볼 때 같은 모양을 씁니다. */
@@ -80,7 +80,7 @@ export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   }
   function finishPractice() {
     if (!review) return;
-    onComplete(toSummary(weekLabel, questions, review, buildPracticeSummary('writing', review, set?.week ?? null), answers.filter((value) => value.trim()).length || review.results.length));
+    onComplete(toSummary(weekLabel, questions, review, buildPracticeSummary('writing', review, set?.week ?? null), answers.filter((value) => value.trim()).length || review.results.length, set?.attemptId ?? 'mock-writing'));
   }
   if (review) return <PracticeReview subjectLabel="작문·독해" weekLabel={weekLabel} summary={review.summary} onFinish={finishPractice} items={questions.map((question, questionIndex) => {
     const result = review.results.find((item) => item.questionId === question.questionId);

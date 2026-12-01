@@ -5530,3 +5530,6 @@
 .history__filters-divider { flex: none; align-self: center; width: 1px; height: 18px; margin: 0 2px; background: #e5ded1; }
 .history__empty--free b { display: block; color: var(--ink); font-size: 13px; font-weight: 700; }
 .history__empty--free small { display: block; margin-top: 4px; color: var(--mute); font-size: 11.5px; }
+
+/* 반에서 나의 위치: 반 평균이 아직 없을 때 */
+.class-position__pending { grid-column: 2 / -1; color: #8a939e; font-size: 12px; }
