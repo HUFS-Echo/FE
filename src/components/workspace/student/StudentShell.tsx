@@ -58,6 +58,8 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   const [practiceSetId, setPracticeSetId] = useState<number | string | undefined>();
   const mainRef = useRef<HTMLElement>(null);
   const customPracticeId = Number(path.split('/')[4]) || undefined;
+  /** 교정 기록에서 마지막으로 고른 주차(맞춤 연습에서 돌아올 때 같은 탭을 보여 주려고 기억해요). */
+  const [historyWeek, setHistoryWeek] = useState<number | null>(null);
   useEffect(() => { const refresh = () => coursesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [coursesApi.retry]);
   useEffect(() => {
     const nextView = viewFromPath(path);
@@ -89,7 +91,10 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
     navigate(id, id, setId);
   }
   function handleNavigate(key: StudentNavKey) { if (key === 'practice') navigate(subject, subject); else navigate(key); }
-  function startCustomPractice() { void createCustomPractice(null, 5).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))); }
+  /** 교정 기록의 주차 배너에서 시작: 그 주차에 틀린 문제로 맞춤 연습을 만들고 맞춤 연습 화면으로 갑니다. */
+  function startCustomPractice(week: number) { setHistoryWeek(week); void createCustomPractice(null, 10, week).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))).catch((reason: unknown) => onToast(reason instanceof Error ? reason.message : '맞춤 연습을 만들지 못했어요.')); }
+  /** 맞춤 연습에서 교정 기록으로 돌아갈 때 같은 주차 탭이 선택되게 합니다. */
+  function backToHistory(week?: number | null) { if (week != null) setHistoryWeek(week); navigate('history'); }
   function complete(data: SummaryData) { setSummary(data); sessionStorage.setItem('hufs-echo.practice-summary.v1', JSON.stringify(data)); navigate('summary', data.subject); }
   // 수강 가능한 과목이 하나도 없으면 포르투갈어 화면 대신 안내만 보여 줍니다(마이페이지는 그대로 사용).
   const noCourses = !!coursesApi.data && !coursesApi.data.courses.some((course) => course.enrolled);
@@ -100,11 +105,11 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
     {!noCourses && view === 'writing' && <WritingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
     {!noCourses && view === 'speaking' && <SpeakingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
     {!noCourses && view === 'summary' && summary && <PracticeSummary data={summary} onHome={() => navigate('home')} />}
-    {!noCourses && view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={() => navigate('history')} />}
+    {!noCourses && view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={backToHistory} />}
     {!noCourses && view === 'vocabulary' && <Vocabulary filter={path === '/student/vocabulary/wrong' ? 'wrong' : 'all'} onOpenTest={(week) => { setVocabWeek(week); navigate('vocabTest'); }} onFilterChange={(filter) => onNavigate(filter === 'wrong' ? '/student/vocabulary/wrong' : '/student/vocabulary')} onToast={onToast} />}
     {!noCourses && view === 'vocabTest' && <VocabularyTest week={vocabWeek} onQuit={() => navigate('vocabulary')} onFinish={() => navigate('vocabResult')} />}
     {!noCourses && view === 'vocabResult' && <VocabularyResult onBackToVocabulary={() => navigate('vocabulary')} onRetest={(week) => { setVocabWeek(week); navigate('vocabTest'); }} onToast={onToast} />}
-    {!noCourses && view === 'history' && <CorrectionHistory subject={subject} onCustomPractice={startCustomPractice} onToast={onToast} />}
+    {!noCourses && view === 'history' && <CorrectionHistory subject={subject} initialWeek={historyWeek} onWeekChange={setHistoryWeek} onStartPractice={startCustomPractice} onToast={onToast} />}
     {view === 'me' && <StudentProfile session={session} onSessionUpdate={onSessionUpdate} onToast={onToast} onLogout={onLogout} onReset={onReset} onReplay={onReplay} />}
   </main></div>;
 }
