@@ -3,6 +3,7 @@ import { buildPracticeSummary, getPracticeSet, submitPracticeSet } from '../../.
 import type { PracticeSummary as ApiPracticeSummary, Question, SubmitResponse } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 import type { SummaryData } from './PracticeSummary';
+import { ChoiceTag, NoAnswer, PracticeReview, buildReviewResult, collectWrongLines, type ReviewResult } from './PracticeReview';
 import './WritingPractice.css';
 
 type Props = { onBack: () => void; onComplete: (data: SummaryData) => void; onToast: (message: string) => void; setId?: number | string };
@@ -12,8 +13,31 @@ function mapQuestion(question: Question, index: number): WritingQuestion {
   const promptType = question.promptType === 'boo' ? 'boo' : 'reading';
   return { ...question, label: question.typeLabel ?? `문항 ${index + 1}`, instruction: question.instruction ?? '글을 읽고 답을 작성하세요.', prompt: question.sentence, promptType, promptLabel: promptType === 'boo' ? 'Boo' : '읽을 글', responseType: question.answerType === 'CHOICE' || Boolean(question.choices?.length) ? 'choice' : 'text', placeholder: question.answerType === 'CHOICE' || question.choices?.length ? '' : '여기에 답을 적어 보세요' };
 }
-function toSummary(weekLabel: string, b6: SubmitResponse, b7: ApiPracticeSummary, answeredCount: number): SummaryData {
-  return { subject: 'writing', weekLabel, title: b7.title || 'Muito bem!', message: '작문·독해 5문항을 풀고 예시 답안과 해설을 확인했어요.', stats: [{ label: '제출 문항', value: String(b6.summary.total), suffix: `/ ${b6.summary.total}` }, { label: '작성 답변', value: String(answeredCount), suffix: '문항' }, { label: '연습 시간', value: String(b6.summary.elapsedMinutes), suffix: '분' }], corrections: (b6.corrections ?? []).map(({ original, corrected }) => ({ original, corrected })), correctionsTitle: '학습 마무리', emptyCorrectionsMessage: '다섯 문항의 예시 답안과 해설을 확인했어요.', responseData: { results: b6.results, completion: b7 } };
+function toSummary(weekLabel: string, questions: WritingQuestion[], b6: SubmitResponse, b7: ApiPracticeSummary, answeredCount: number): SummaryData {
+  // "오늘 틀린 문제": 서버 교정을 그대로 쓰고, 교정이 없는 틀린 문항은 내 답 → 정답으로 덧붙입니다.
+  const corrections = collectWrongLines(questions, b6, (result) => ({ original: result.myAnswer, corrected: result.answer }));
+  return { subject: 'writing', weekLabel, title: b7.title || 'Muito bem!', message: '작문·독해 5문항을 풀고 예시 답안과 해설을 확인했어요.', stats: [{ label: '제출 문항', value: String(b6.summary.total), suffix: `/ ${b6.summary.total}` }, { label: '작성 답변', value: String(answeredCount), suffix: '문항' }, { label: '연습 시간', value: String(b6.summary.elapsedMinutes), suffix: '분' }], corrections, responseData: { results: b6.results, completion: b7 } };
+}
+
+/** 제시문: 풀 때와 해설 볼 때 같은 모양을 씁니다. */
+function WritingPrompt({ question }: { question: WritingQuestion }) {
+  return question.promptType === 'boo'
+    ? <article className="writing-flow__boo-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="writing-flow__bubble"><span>{question.promptLabel}</span><p lang="pt">{question.prompt}</p></div></article>
+    : <article className="writing-flow__reading-prompt"><span>{question.promptLabel}</span><p lang="pt">{question.prompt}</p></article>;
+}
+
+type AnswerProps = { question: WritingQuestion; value: string; busy?: boolean; onChange?: (value: string) => void; review?: ReviewResult };
+/** 답안 영역. review가 있으면 같은 모양을 읽기 전용으로 보여 주고 정답·내 답을 표시합니다. */
+function WritingAnswer({ question, value, busy = false, onChange, review }: AnswerProps) {
+  if (question.responseType === 'choice') {
+    if (review) return <fieldset className="writing-flow__answer writing-flow__answer--choices practice-review__readonly"><legend>응답 선택</legend><div className="writing-flow__choice-list">{question.choices?.map((option) => {
+      const selected = value === option; const isAnswer = option === review.correctAnswer; const wrongPick = selected && !isAnswer;
+      return <div key={option} className={`writing-flow__choice${selected ? ' is-selected' : ''}${isAnswer ? ' practice-review__choice is-correct' : wrongPick ? ' practice-review__choice is-wrong' : ''}`}><span className="writing-flow__radio" aria-hidden="true">{selected && <i />}</span><span>{option}</span>{isAnswer && <ChoiceTag kind="correct" />}{wrongPick && <ChoiceTag kind="mine" />}</div>;
+    })}</div>{!value && <NoAnswer />}</fieldset>;
+    return <fieldset className="writing-flow__answer writing-flow__answer--choices" disabled={busy}><legend>응답 선택</legend><div className="writing-flow__choice-list">{question.choices?.map((option) => <button key={option} type="button" className={`writing-flow__choice${value === option ? ' is-selected' : ''}`} aria-pressed={value === option} onClick={() => onChange?.(option)}><span className="writing-flow__radio" aria-hidden="true">{value === option && <i />}</span><span>{option}</span></button>)}</div></fieldset>;
+  }
+  if (review) return <div className="writing-flow__answer practice-review__readonly"><span className="practice-review__answer-label">내 답변</span>{value.trim() ? <textarea value={value} readOnly rows={Math.max(2, Math.ceil(value.length / 60))} aria-label="내 답변" className="practice-review__readonly-input" /> : <NoAnswer />}</div>;
+  return <div className="writing-flow__answer"><label htmlFor="writing-flow-answer">내 답변</label><textarea id="writing-flow-answer" value={value} onChange={(event) => onChange?.(event.target.value)} placeholder={question.placeholder} autoComplete="off" autoCapitalize="sentences" spellCheck={false} rows={4} /></div>;
 }
 
 export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_SET_ID }: Props) {
@@ -31,8 +55,6 @@ export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   if (!questions.length) return <ApiEmptyState message="아직 연습 문항이 없어요." />;
   const weekLabel = set?.week != null ? `${set.week}주차` : '자유 연습';
   const review = submitted ?? set?.submitted ?? null;
-  /** 서버 채점 결과의 정답·해설을 우선 보여 줍니다. */
-  const reviewOf = (question: WritingQuestion) => { const result = review?.results.find((item) => item.questionId === question.questionId); return { answer: result?.answer || question.answer, explanation: result?.explanation || question.explanation || '' }; };
   const total = questions.length;
   const current = questions[Math.min(index, total - 1)];
   const answer = answers[index] ?? '';
@@ -55,22 +77,20 @@ export function WritingPractice({ onBack, onComplete, onToast, setId = DEFAULT_S
   }
   function finishPractice() {
     if (!review) return;
-    onComplete(toSummary(weekLabel, review, buildPracticeSummary('writing', review, set?.week ?? null), answers.filter((value) => value.trim()).length || review.results.length));
+    onComplete(toSummary(weekLabel, questions, review, buildPracticeSummary('writing', review, set?.week ?? null), answers.filter((value) => value.trim()).length || review.results.length));
   }
-  if (review) return (
-    <section className="writing-review" aria-labelledby="writing-review-title">
-      <div className="writing-review__eyebrow">{weekLabel} <i aria-hidden="true">/</i> 작문·독해</div><h1 id="writing-review-title">정답과 예시 답안</h1><p className="writing-review__intro">내 답변과 비교해 보세요.</p>
-      <ol className="writing-review__list">{questions.map((question, questionIndex) => <li className="writing-review__card" key={question.questionId}><span className="writing-review__label">{String(questionIndex + 1).padStart(2, '0')} <span>{question.label}</span></span><div className="writing-review__answer"><strong>{reviewOf(question).answer}</strong><p>{reviewOf(question).explanation}</p></div></li>)}</ol>
-      <div className="writing-review__actions"><button type="button" className="writing-flow__button writing-flow__button--primary" onClick={finishPractice}>종료하기 <ArrowIcon /></button></div>
-    </section>
-  );
+  if (review) return <PracticeReview subjectLabel="작문·독해" weekLabel={weekLabel} summary={review.summary} onFinish={finishPractice} items={questions.map((question, questionIndex) => {
+    const result = review.results.find((item) => item.questionId === question.questionId);
+    const reviewResult = buildReviewResult(question, result, review.corrections);
+    return { number: questionIndex + 1, total, label: question.label, instruction: question.instruction, prompt: <WritingPrompt question={question} />, answer: <WritingAnswer question={question} value={result?.myAnswer ?? ''} review={reviewResult} />, result: reviewResult };
+  })} />;
   return (
     <section className="writing-flow" aria-label="포르투갈어 작문·독해 연습">
       <div className="writing-flow__top"><span>{weekLabel} <i aria-hidden="true">/</i> 작문·독해</span><b aria-live="polite">{String(index + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}</b></div>
       <div className="writing-flow__progress" role="progressbar" aria-label="작문·독해 연습 진행" aria-valuemin={0} aria-valuemax={total} aria-valuenow={index + 1}>{questions.map((question, step) => <span key={question.questionId} className={step <= index ? 'is-complete' : ''} />)}</div>
       <header className="writing-flow__heading" key={current.questionId}><h1>{current.label}</h1><p>{current.instruction}</p></header>
-      {current.promptType === 'boo' ? <article className="writing-flow__boo-prompt"><img src="/owls/boo-writing.png" alt="" aria-hidden="true" draggable={false} /><div className="writing-flow__bubble"><span>{current.promptLabel}</span><p lang="pt">{current.prompt}</p></div></article> : <article className="writing-flow__reading-prompt"><span>{current.promptLabel}</span><p lang="pt">{current.prompt}</p></article>}
-      {current.responseType === 'choice' ? <fieldset className="writing-flow__answer writing-flow__answer--choices" disabled={busy}><legend>응답 선택</legend><div className="writing-flow__choice-list">{current.choices?.map((option) => <button key={option} type="button" className={`writing-flow__choice${answer === option ? ' is-selected' : ''}`} aria-pressed={answer === option} onClick={() => setAnswer(option)}><span className="writing-flow__radio" aria-hidden="true">{answer === option && <i />}</span><span>{option}</span></button>)}</div></fieldset> : <div className="writing-flow__answer"><label htmlFor="writing-flow-answer">내 답변</label><textarea id="writing-flow-answer" value={answer} onChange={(event) => setAnswer(event.target.value)} placeholder={current.placeholder} autoComplete="off" autoCapitalize="sentences" spellCheck={false} rows={4} /></div>}
+      <WritingPrompt question={current} />
+      <WritingAnswer question={current} value={answer} busy={busy} onChange={setAnswer} />
       {actionError && <ApiErrorState error={actionError} onRetry={() => setActionError(null)} />}{busy && <ApiLoadingState label="결과를 저장하는 중…" />}
       <footer className="writing-flow__footer">{index === 0 ? <button type="button" className="writing-flow__button writing-flow__button--secondary" onClick={onBack}><BackIcon /> 연습 선택</button> : <button type="button" className="writing-flow__button writing-flow__button--secondary" onClick={() => goToQuestion(index - 1)}><BackIcon /> 이전 문항</button>}<button type="button" className="writing-flow__button writing-flow__button--primary" onClick={continuePractice}>{lastQuestion ? '제출하고 해설 보기' : '다음 문항'} <ArrowIcon /></button></footer>
     </section>
