@@ -1,182 +1,160 @@
 /**
- * 단어장 · 단어 테스트 API
+ * 단어장 · 단어 테스트 API (노션 API 명세서 "단어장" 6개)
  *
- * ⚠️ API 명세 미정 · mock 전용. 백엔드 API가 나오면 이 파일만 교체하면 됩니다.
- * - 목 모드(VITE_USE_MOCK 미설정/true): 아래 mock 단어로 동작하고, 오답·진행 상황은 localStorage에 저장합니다.
- * - 실서버 모드(VITE_USE_MOCK=false): 서버에 해당 API가 없으므로 단어장은 빈 목록을 돌려주고,
- *   테스트 관련 함수는 "준비 중" 오류를 냅니다.
+ * - GET  /student/vocab?week=           단어장 목록 (week 없으면 전체 80개)
+ * - GET  /student/vocab/today           오늘의 단어
+ * - GET  /student/vocab/test?week=      단어 테스트 (정답 위치 answerIndex 포함, 채점은 화면에서)
+ * - POST /student/vocab/mistakes        테스트 결과 저장 (테스트를 마칠 때 한 번만)
+ * - GET  /student/vocab/mistakes        틀린 단어 목록 (최근 틀린 순)
+ * - GET  /api/audio/vocab/{wordId}      단어 듣기 (WAV, Bearer 필요 → fetch + Blob)
+ *
+ * 목 모드(VITE_USE_MOCK 미설정/true)에서는 같은 모양의 mock 데이터로 동작하고, 오답·점수는 localStorage에 저장합니다.
  */
-import { fail, request } from './client';
+import { fail, fetchFile, fetchRequest, request } from './client';
 
-export type VocabPos = 'm.' | 'f.' | 'v.' | 'adj.' | 'art.' | string;
 export type VocabWord = {
-  wordId: number;
-  word: string;
-  meaning: string;
-  pos: VocabPos;
-  gender?: '남성 명사' | '여성 명사';
+  id: number;
   week: number;
-  example?: string;
-  exampleKo?: string;
-  /** YYYY-MM-DD */
-  addedAt: string;
-  lastWrongAnswer?: string | null;
+  /** 사전 표기 그대로: (B) 브라질 / (P) 포르투갈, aluno/a 등 */
+  word: string;
+  /** 품사 원문: 명사(여), 동사, 형용사 … */
+  pos: string;
+  meaning: string;
+  /** 틀린 단어 목록에서만: 마지막으로 틀렸을 때 고른 보기(건너뛰었으면 null) */
+  myAnswer?: string | null;
+  /** 틀린 단어 목록에서만: 마지막으로 틀린 시각(서울) */
+  missedAt?: string;
 };
-export type VocabTestQuestion = { questionId: number; wordId: number; meaning: string; meta: string; choices: string[] };
-export type VocabAnswerResult = {
-  correct: boolean;
-  correctAnswer: string;
-  explanation: { word: string; meaning: string; posLabel?: string; example?: string; exampleKo?: string };
-  isLast: boolean;
-};
-export type VocabTestResult = {
-  correctCount: number;
-  total: number;
-  previousCorrectCount: number | null;
-  wrong: (VocabWord & { myAnswer: string })[];
-};
-export type VocabTestSnapshot = { testId: number; questions: VocabTestQuestion[]; answers: Record<string, VocabAnswerResult & { answer: string }> };
+export type VocabList = { total: number; weeks: { week: number; count: number }[]; words: VocabWord[] };
+export type VocabMistakes = { total: number; words: VocabWord[] };
+export type VocabTestQuestion = { wordId: number; week: number; meaning: string; pos: string; options: string[]; answerIndex: number };
+export type VocabSubmit = { week?: number | null; wrong: { wordId: number; myAnswer: string | null }[]; correctWordIds: number[] };
+export type VocabSubmitResult = { correct: number; total: number; previousCorrect: number | null; mistakes: VocabMistakes };
 
-/** 건너뛴 문제의 "내 답" 표시 */
-export const SKIPPED_ANSWER = '건너뜀';
+/* ── 서버 호출 ───────────────────────────────────────────────── */
 
-const WRONG_KEY = 'hufs-echo.vocab.wrong.v1';
-const TESTS_KEY = 'hufs-echo.vocab.tests.v1';
-const CURRENT_KEY = 'hufs-echo.vocab.current-test.v1';
-const HISTORY_KEY = 'hufs-echo.vocab.history.v1';
+/** GET /student/vocab */
+export function getVocabulary(week?: number) {
+  return request<VocabList>('VOCAB1', () => mockList(week), () => fetchRequest<VocabList>({ method: 'GET', path: '/student/vocab', query: { week } }));
+}
+/** GET /student/vocab/today — 서울 날짜 기준 하루 한 단어(모든 학생 같은 단어) */
+export function getTodayVocab() {
+  return request<VocabWord>('VOCAB2', () => mockToday(), () => fetchRequest<VocabWord>({ method: 'GET', path: '/student/vocab/today' }));
+}
+/** GET /student/vocab/test — 고른 주차 단어를 전부 섞어 출제. week가 없으면 전체 */
+export function createVocabTest(week?: number | null) {
+  return request<{ questions: VocabTestQuestion[] }>('VOCAB3', () => mockTest(week ?? undefined), () => fetchRequest<{ questions: VocabTestQuestion[] }>({ method: 'GET', path: '/student/vocab/test', query: { week: week ?? undefined } }));
+}
+/** POST /student/vocab/mistakes — 테스트를 마칠 때 한 번만 호출. 점수 기록 + 틀린 단어 갱신 */
+export function submitVocabResult(body: VocabSubmit) {
+  return request<VocabSubmitResult>('VOCAB4', () => mockSubmit(body), () => fetchRequest<VocabSubmitResult>({ method: 'POST', path: '/student/vocab/mistakes', body: { ...body, week: body.week ?? null } }));
+}
+/** GET /student/vocab/mistakes — 아직 다시 맞히지 않은 틀린 단어(최근 틀린 순). 주차 필터는 화면에서 */
+export function getVocabMistakes() {
+  return request<VocabMistakes>('VOCAB5', () => mockMistakes(), () => fetchRequest<VocabMistakes>({ method: 'GET', path: '/student/vocab/mistakes' }));
+}
 
-/* ── mock 단어 (포르투갈어 A1 · 1~3주차) ─────────────────────────────── */
-type Seed = Omit<VocabWord, 'addedAt' | 'lastWrongAnswer'> & { ago: number };
-const SEED: Seed[] = [
-  { wordId: 1, word: 'um, uma', meaning: '하나의(부정관사)', pos: 'art.', week: 1, example: 'Eu tenho uma casa pequena.', exampleKo: '나는 작은 집이 하나 있어요.', ago: 14 },
-  { wordId: 2, word: 'estar', meaning: '~에 있다, ~이다', pos: 'v.', week: 1, example: 'A sala está limpa.', exampleKo: '거실이 깨끗해요.', ago: 13 },
-  { wordId: 3, word: 'o quarto', meaning: '방, 침실', pos: 'm.', gender: '남성 명사', week: 1, example: 'O quarto é pequeno.', exampleKo: '방이 작아요.', ago: 12 },
-  { wordId: 4, word: 'a sala', meaning: '거실', pos: 'f.', gender: '여성 명사', week: 2, example: 'A sala é grande.', exampleKo: '거실이 커요.', ago: 9 },
-  { wordId: 5, word: 'a janela', meaning: '창문', pos: 'f.', gender: '여성 명사', week: 2, example: 'A janela está aberta.', exampleKo: '창문이 열려 있어요.', ago: 8 },
-  { wordId: 6, word: 'limpo, limpa', meaning: '깨끗한', pos: 'adj.', week: 2, example: 'A cozinha está limpa.', exampleKo: '부엌이 깨끗해요.', ago: 7 },
-  { wordId: 7, word: 'o escritório', meaning: '서재, 사무실', pos: 'm.', gender: '남성 명사', week: 2, example: 'O escritório fica em casa.', exampleKo: '서재는 집 안에 있어요.', ago: 6 },
-  { wordId: 8, word: 'a porta', meaning: '문', pos: 'f.', gender: '여성 명사', week: 3, example: 'A porta está fechada.', exampleKo: '문이 닫혀 있어요.', ago: 4 },
-  { wordId: 9, word: 'a mesa', meaning: '탁자, 식탁', pos: 'f.', gender: '여성 명사', week: 3, example: 'A mesa é de madeira.', exampleKo: '탁자는 나무로 되어 있어요.', ago: 3 },
-  { wordId: 10, word: 'o jardim', meaning: '정원', pos: 'm.', gender: '남성 명사', week: 3, example: 'O jardim é bonito.', exampleKo: '정원이 예뻐요.', ago: 2 },
-  { wordId: 11, word: 'a casa de banho', meaning: '화장실', pos: 'f.', gender: '여성 명사', week: 3, example: 'Onde fica a casa de banho?', exampleKo: '화장실이 어디예요?', ago: 1 },
-  { wordId: 12, word: 'a cozinha', meaning: '부엌', pos: 'f.', gender: '여성 명사', week: 3, example: 'A cozinha fica ao lado da sala.', exampleKo: '부엌은 거실 옆에 있어요.', ago: 0 },
-  { wordId: 13, word: 'a varanda', meaning: '베란다', pos: 'f.', gender: '여성 명사', week: 3, example: 'A varanda tem uma mesa.', exampleKo: '베란다에 탁자가 있어요.', ago: 0 },
+const audioCache = new Map<number, string>();
+/**
+ * GET /api/audio/vocab/{wordId} — <audio src>로 바로 부르면 토큰이 안 붙어 401이 나므로 fetch로 받아 Blob URL로 바꿉니다.
+ * 처음 듣는 단어는 서버가 음성을 만드는 데 몇 초 걸릴 수 있고, 받은 음원은 다시 요청하지 않도록 기억해 둡니다.
+ */
+export async function getVocabAudioUrl(wordId: number): Promise<string> {
+  const cached = audioCache.get(wordId);
+  if (cached) return cached;
+  const { blob } = await fetchFile({ method: 'GET', path: `/api/audio/vocab/${wordId}` });
+  const url = URL.createObjectURL(blob);
+  audioCache.set(wordId, url);
+  return url;
+}
+
+/* ── 화면 쪽 저장(서버 API 아님): 이어 풀기 · 결과 화면 복원 ─────────────── */
+const PROGRESS_KEY = 'hufs-echo.vocab.progress.v2';
+const RESULT_KEY = 'hufs-echo.vocab.last-result.v2';
+/** answers의 키는 문제 번호(0부터), 값은 고른 보기 번호(건너뛰었으면 null) */
+export type VocabProgress = { week: number | null; questions: VocabTestQuestion[]; answers: Record<string, number | null> };
+export type VocabStoredResult = { week: number | null; result: VocabSubmitResult; wrongIds: number[] };
+function readJson<T>(key: string): T | null { try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; } }
+function writeJson(key: string, value: unknown) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 저장 공간이 없어도 화면은 계속 동작 */ } }
+export const getVocabProgress = () => readJson<VocabProgress>(PROGRESS_KEY);
+export const saveVocabProgress = (progress: VocabProgress) => writeJson(PROGRESS_KEY, progress);
+export const clearVocabProgress = () => localStorage.removeItem(PROGRESS_KEY);
+export const getStoredVocabResult = () => readJson<VocabStoredResult>(RESULT_KEY);
+export const saveStoredVocabResult = (value: VocabStoredResult) => writeJson(RESULT_KEY, value);
+
+/* ── mock (서버와 같은 모양) ──────────────────────────────────── */
+const SEED: VocabWord[] = [
+  { id: 1, week: 1, word: 'água', pos: '명사(여)', meaning: '물' },
+  { id: 2, week: 1, word: 'abacaxi(B) / ananás(P)', pos: '명사(남)', meaning: '파인애플' },
+  { id: 3, week: 1, word: 'aluno/a', pos: '명사(남/여)', meaning: '학생' },
+  { id: 4, week: 1, word: 'amigo/a', pos: '명사(남/여)', meaning: '친구' },
+  { id: 5, week: 1, word: 'arroz', pos: '명사(남)', meaning: '쌀, 밥' },
+  { id: 6, week: 2, word: 'aula', pos: '명사(여)', meaning: '수업' },
+  { id: 7, week: 2, word: 'casa', pos: '명사(여)', meaning: '집' },
+  { id: 8, week: 2, word: 'cozinha', pos: '명사(여)', meaning: '부엌' },
+  { id: 9, week: 2, word: 'sala', pos: '명사(여)', meaning: '거실' },
+  { id: 10, week: 2, word: 'quarto', pos: '명사(남)', meaning: '방, 침실' },
+  { id: 11, week: 3, word: 'janela', pos: '명사(여)', meaning: '창문' },
+  { id: 12, week: 3, word: 'porta', pos: '명사(여)', meaning: '문' },
+  { id: 13, week: 3, word: 'mesa', pos: '명사(여)', meaning: '탁자, 식탁' },
+  { id: 14, week: 3, word: 'jardim', pos: '명사(남)', meaning: '정원' },
+  { id: 15, week: 3, word: 'varanda', pos: '명사(여)', meaning: '베란다' },
+  { id: 16, week: 4, word: 'estar', pos: '동사', meaning: '~에 있다, ~이다' },
+  { id: 17, week: 4, word: 'limpo/a', pos: '형용사', meaning: '깨끗한' },
+  { id: 18, week: 4, word: 'grande', pos: '형용사', meaning: '큰' },
+  { id: 19, week: 4, word: 'pequeno/a', pos: '형용사', meaning: '작은' },
+  { id: 20, week: 4, word: 'bonito/a', pos: '형용사', meaning: '예쁜' },
 ];
-
-const pad = (value: number) => String(value).padStart(2, '0');
-function dateString(daysAgo: number) {
-  const date = new Date();
-  date.setDate(date.getDate() - daysAgo);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-export const todayString = () => dateString(0);
-
-function readJson<T>(key: string, fallback: T): T {
-  try { const value = JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; return value ?? fallback; } catch { return fallback; }
-}
-const writeJson = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 저장 공간이 없어도 화면은 계속 동작 */ } };
-
-const allWords = (): VocabWord[] => SEED.map(({ ago, ...word }) => ({ ...word, addedAt: dateString(ago) }));
-const readWrong = () => readJson<Record<string, string>>(WRONG_KEY, {});
-const readTests = () => readJson<Record<string, { testId: number; questions: VocabTestQuestion[]; answers: VocabTestSnapshot['answers'] }>>(TESTS_KEY, {});
-const readHistory = () => readJson<{ testId: number; correctCount: number }[]>(HISTORY_KEY, []);
+const MOCK_MISTAKES_KEY = 'hufs-echo.vocab.mock-mistakes.v1';
+const MOCK_SCORES_KEY = 'hufs-echo.vocab.mock-scores.v1';
+type MockMistake = { myAnswer: string | null; missedAt: string };
+const readMistakes = () => readJson<Record<string, MockMistake>>(MOCK_MISTAKES_KEY) ?? {};
+const checkWeek = (week?: number | null) => { if (week != null && !SEED.some((word) => word.week === week)) fail(404, 'NOT_FOUND', '없는 주차예요.'); };
 function shuffle<T>(items: T[]) {
   const copy = [...items];
   for (let index = copy.length - 1; index > 0; index -= 1) { const swap = Math.floor(Math.random() * (index + 1)); [copy[index], copy[swap]] = [copy[swap], copy[index]]; }
   return copy;
 }
-export function posLabel(word: Pick<VocabWord, 'pos' | 'gender'>) {
-  if (word.gender) return word.gender;
-  return word.pos === 'v.' ? '동사' : word.pos === 'adj.' ? '형용사' : word.pos === 'art.' ? '관사' : word.pos;
+function mockList(week?: number): VocabList {
+  checkWeek(week);
+  const weeks = [...new Set(SEED.map((word) => word.week))].sort((a, b) => a - b).map((value) => ({ week: value, count: SEED.filter((word) => word.week === value).length }));
+  return { total: SEED.length, weeks, words: SEED.filter((word) => !week || word.week === week) };
 }
-const NOT_READY = () => fail(404, 'VOCAB_NOT_READY', '단어 테스트는 아직 준비 중이에요.');
-
-/** GET 단어장 — 명세 미정(mock 전용). 실서버 모드에서는 빈 목록을 돌려줍니다. */
-export function getVocabulary(_courseId: number | null, opts: { week?: number; wrongOnly?: boolean } = {}) {
-  return request<{ words: VocabWord[]; weeks: { week: number; count: number }[] }>('VOCAB1', () => {
-    const wrong = readWrong();
-    let words = allWords().map((word) => ({ ...word, lastWrongAnswer: wrong[String(word.wordId)] ?? null }));
-    if (opts.wrongOnly) words = words.filter((word) => word.lastWrongAnswer);
-    const weeks = [...new Set(words.map((word) => word.week))].sort((a, b) => a - b).map((week) => ({ week, count: words.filter((word) => word.week === week).length }));
-    const filtered = opts.week ? words.filter((word) => word.week === opts.week) : words;
-    return { words: filtered.sort((a, b) => b.addedAt.localeCompare(a.addedAt) || b.wordId - a.wordId), weeks };
-  }, async () => ({ words: [], weeks: [] }));
+function mockToday(): VocabWord {
+  const day = Math.floor(new Date().setHours(0, 0, 0, 0) / 86_400_000);
+  return SEED[day % SEED.length];
 }
-
-/** POST 단어 테스트 생성 — 명세 미정(mock 전용). 만든 테스트는 "진행 중인 테스트"로 저장됩니다. */
-export function createVocabTest(_courseId: number | null, size = 10, opts: { wrongOnly?: boolean } = {}) {
-  return request<{ testId: number; questions: VocabTestQuestion[] }>('VOCAB2', () => {
-    const words = allWords();
-    const wrong = readWrong();
-    const pool = opts.wrongOnly ? words.filter((word) => wrong[String(word.wordId)]) : words;
-    if (!pool.length) fail(404, 'VOCAB_EMPTY', '풀 수 있는 단어가 없어요.');
-    const questions: VocabTestQuestion[] = shuffle(pool).slice(0, Math.min(size, pool.length)).map((word, index) => ({
-      questionId: index + 1,
-      wordId: word.wordId,
-      meaning: word.meaning,
-      meta: `${posLabel(word)} · ${word.week}주차`,
-      choices: shuffle([word.word, ...shuffle(words.filter((other) => other.wordId !== word.wordId)).slice(0, 3).map((other) => other.word)]),
-    }));
-    const testId = Date.now();
-    writeJson(TESTS_KEY, { ...readTests(), [String(testId)]: { testId, questions, answers: {} } });
-    localStorage.setItem(CURRENT_KEY, String(testId));
-    return { testId, questions };
-  }, async () => NOT_READY());
+function mockTest(week?: number): { questions: VocabTestQuestion[] } {
+  checkWeek(week);
+  const pool = SEED.filter((word) => !week || word.week === week);
+  return { questions: shuffle(pool).map((word) => {
+    const options = shuffle([word.word, ...shuffle(SEED.filter((other) => other.id !== word.id)).slice(0, 3).map((other) => other.word)]);
+    return { wordId: word.id, week: word.week, meaning: word.meaning, pos: word.pos, options, answerIndex: options.indexOf(word.word) };
+  }) };
 }
-
-/** 진행 중(또는 방금 끝난) 테스트 번호 — 새로고침 후 이어 풀기용(mock 전용) */
-export function getCurrentVocabTestId(): number | null {
-  const id = Number(localStorage.getItem(CURRENT_KEY));
-  return id && readTests()[String(id)] ? id : null;
+function mockMistakeList(): VocabMistakes {
+  const saved = readMistakes();
+  const words = SEED.filter((word) => saved[String(word.id)]).map((word) => ({ ...word, ...saved[String(word.id)] })).sort((a, b) => (b.missedAt ?? '').localeCompare(a.missedAt ?? ''));
+  return { total: words.length, words };
 }
-export function getVocabTest(testId: number) {
-  return request<VocabTestSnapshot | null>('VOCAB2', () => readTests()[String(testId)] ?? null, async () => null);
-}
-export function clearCurrentVocabTest() { localStorage.removeItem(CURRENT_KEY); }
-
-/** POST 단어 테스트 답 제출 — 명세 미정(mock 전용). 빈 문자열은 "건너뛰기"로 보고 오답 처리합니다. */
-export function answerVocabTest(testId: number, questionId: number, answer: string) {
-  return request<VocabAnswerResult>('VOCAB3', () => {
-    const tests = readTests();
-    const test = tests[String(testId)];
-    if (!test) fail(404, 'TEST_NOT_FOUND', '단어 테스트를 찾을 수 없어요.');
-    const question = test.questions.find((item) => item.questionId === questionId);
-    if (!question) fail(404, 'QUESTION_NOT_FOUND', '문제를 찾을 수 없어요.');
-    const saved = test.answers[String(questionId)];
-    if (saved) return saved;
-    const word = allWords().find((item) => item.wordId === question.wordId);
-    if (!word) fail(404, 'WORD_NOT_FOUND', '단어를 찾을 수 없어요.');
-    const skipped = !answer;
-    const correct = !skipped && answer === word.word;
-    const wrong = readWrong();
-    if (correct) delete wrong[String(word.wordId)]; else wrong[String(word.wordId)] = skipped ? SKIPPED_ANSWER : answer;
-    writeJson(WRONG_KEY, wrong);
-    const result: VocabAnswerResult = {
-      correct, correctAnswer: word.word, isLast: questionId >= test.questions.length,
-      explanation: { word: word.word, meaning: word.meaning, posLabel: posLabel(word), example: word.example, exampleKo: word.exampleKo },
-    };
-    test.answers[String(questionId)] = { ...result, answer };
-    writeJson(TESTS_KEY, { ...tests, [String(testId)]: test });
-    if (result.isLast) {
-      const history = readHistory().filter((item) => item.testId !== testId);
-      writeJson(HISTORY_KEY, [...history, { testId, correctCount: Object.values(test.answers).filter((item) => item.correct).length }]);
-    }
-    return result;
-  }, async () => NOT_READY());
-}
-
-/** GET 단어 테스트 결과 — 명세 미정(mock 전용) */
-export function getVocabTestResult(testId: number) {
-  return request<VocabTestResult>('VOCAB4', () => {
-    const test = readTests()[String(testId)];
-    if (!test) fail(404, 'TEST_NOT_FOUND', '단어 테스트를 찾을 수 없어요.');
-    const words = allWords();
-    const wrong = test.questions.flatMap((question) => {
-      const answer = test.answers[String(question.questionId)];
-      const word = words.find((item) => item.wordId === question.wordId);
-      return word && answer && !answer.correct ? [{ ...word, lastWrongAnswer: answer.answer || SKIPPED_ANSWER, myAnswer: answer.answer || SKIPPED_ANSWER }] : [];
-    });
-    const previous = readHistory().filter((item) => item.testId !== testId && item.testId < testId).at(-1);
-    return { correctCount: Object.values(test.answers).filter((item) => item.correct).length, total: test.questions.length, previousCorrectCount: previous?.correctCount ?? null, wrong };
-  }, async () => NOT_READY());
+const mockMistakes = mockMistakeList;
+function mockSubmit(body: VocabSubmit): VocabSubmitResult {
+  checkWeek(body.week);
+  if (!body.wrong.length && !body.correctWordIds.length) fail(400, 'INVALID_INPUT', '결과가 비어 있어요.');
+  const known = new Set(SEED.map((word) => word.id));
+  if ([...body.wrong.map((item) => item.wordId), ...body.correctWordIds].some((id) => !known.has(id))) fail(400, 'INVALID_INPUT', '없는 단어가 들어 있어요.');
+  if (body.wrong.some((item) => (item.myAnswer ?? '').length > 100)) fail(400, 'INVALID_INPUT', '내 답이 너무 길어요.');
+  const wrongIds = new Set(body.wrong.map((item) => item.wordId));
+  const correctIds = [...new Set(body.correctWordIds)].filter((id) => !wrongIds.has(id));
+  const saved = readMistakes();
+  const missedAt = new Date().toISOString().slice(0, 19);
+  body.wrong.forEach((item) => { saved[String(item.wordId)] = { myAnswer: item.myAnswer, missedAt }; });
+  correctIds.forEach((id) => { delete saved[String(id)]; });
+  writeJson(MOCK_MISTAKES_KEY, saved);
+  const scores = readJson<Record<string, number>>(MOCK_SCORES_KEY) ?? {};
+  const scoreKey = String(body.week ?? 'all');
+  const previousCorrect = scores[scoreKey] ?? null;
+  scores[scoreKey] = correctIds.length;
+  writeJson(MOCK_SCORES_KEY, scores);
+  return { correct: correctIds.length, total: correctIds.length + wrongIds.size, previousCorrect, mistakes: mockMistakeList() };
 }

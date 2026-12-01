@@ -391,9 +391,11 @@
 }
 .vocab-word__meaning {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 2px 6px;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .vocab-word__meaning b {
   font-weight: 500;
@@ -492,6 +494,10 @@
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1.15;
+}
+.vocab-question__meaning.is-long {
+  font-size: clamp(22px, 3vw, 30px);
+  overflow-wrap: anywhere;
 }
 .vocab-question__meta {
   color: var(--ink-soft);
@@ -721,4 +727,23 @@
   .vocab-progress__bar span {
     transition: none;
   }
+}
+
+/* ���� API ���� �� �߰�: ���� ���� �� �ܾ� ��� �ε� ���������������������������������� */
+.vocab-test__error {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--vocab-bad-bg, #faece8);
+  color: var(--vocab-bad, #9a514c);
+  font-size: 12px;
+}
+.vocab-listen:disabled,
+.vocab-round-listen:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.vocab-round-listen__dots {
+  font-weight: 700;
+  line-height: 1;
 }

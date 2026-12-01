@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../../../lib/session';
 import type { SubjectId } from '../../../config/learning';
-import { getCourseIdFromLegacySubject, getStudentCourses } from '../../../api/studentCourses';
+import { getStudentCourses } from '../../../api/studentCourses';
 import { ApiEmptyState, useApi } from '../../../api/useApi';
 import { createCustomPractice } from '../../../api/customPractice';
 import { StudentSidebar, type StudentNavKey } from './StudentSidebar';
@@ -12,6 +12,7 @@ import { SpeakingPractice } from './SpeakingPractice';
 import { PracticeSummary, type SummaryData } from './PracticeSummary';
 import { CorrectionHistory } from './CorrectionHistory';
 import { CustomPractice } from './CustomPractice';
+import { getVocabProgress } from '../../../api/vocabulary';
 import { Vocabulary } from './Vocabulary';
 import { VocabularyTest } from './VocabularyTest';
 import { VocabularyResult } from './VocabularyResult';
@@ -52,6 +53,8 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   const [view, setView] = useState<View>(() => viewFromPath(path));
   const [subject, setSubject] = useState<SubjectId>(() => subjectFromPath(path) ?? 'grammar');
   const [summary, setSummary] = useState<SummaryData | null>(() => { try { return JSON.parse(sessionStorage.getItem('hufs-echo.practice-summary.v1') || 'null') as SummaryData | null; } catch { return null; } });
+  // 단어 테스트를 볼 주차(전체면 null). 새로고침해도 풀던 테스트의 주차로 이어집니다.
+  const [vocabWeek, setVocabWeek] = useState<number | null>(() => getVocabProgress()?.week ?? null);
   const [practiceSetId, setPracticeSetId] = useState<number | string | undefined>();
   const mainRef = useRef<HTMLElement>(null);
   const customPracticeId = Number(path.split('/')[4]) || undefined;
@@ -89,7 +92,6 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   function startCustomPractice() { void createCustomPractice(null, 5).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))); }
   function complete(data: SummaryData) { setSummary(data); sessionStorage.setItem('hufs-echo.practice-summary.v1', JSON.stringify(data)); navigate('summary', data.subject); }
   // 수강 가능한 과목이 하나도 없으면 포르투갈어 화면 대신 안내만 보여 줍니다(마이페이지는 그대로 사용).
-  const vocabCourseId = getCourseIdFromLegacySubject(subject);
   const noCourses = !!coursesApi.data && !coursesApi.data.courses.some((course) => course.enrolled);
   return <div className="student-shell"><StudentSidebar subject={subject} active={active} onNavigate={handleNavigate} onSubjectChange={(id) => navigate('home', id)} showVocabCard={!noCourses} vocabActive={isVocabView} onOpenVocabulary={() => navigate('vocabulary')} /><main className="student-main" ref={mainRef}>
     {noCourses && view !== 'me' && <ApiEmptyState message="지금 수강할 수 있는 자료가 없습니다." />}
@@ -99,9 +101,9 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
     {!noCourses && view === 'speaking' && <SpeakingPractice setId={practiceSetId} onBack={() => navigate('home')} onComplete={complete} onToast={onToast} />}
     {!noCourses && view === 'summary' && summary && <PracticeSummary data={summary} onHome={() => navigate('home')} />}
     {!noCourses && view === 'customPractice' && customPracticeId && <CustomPractice key={customPracticeId} practiceId={customPracticeId} onBack={() => navigate('history')} />}
-    {!noCourses && view === 'vocabulary' && <Vocabulary courseId={vocabCourseId} filter={path === '/student/vocabulary/wrong' ? 'wrong' : 'all'} onOpenTest={() => navigate('vocabTest')} onFilterChange={(filter) => onNavigate(filter === 'wrong' ? '/student/vocabulary/wrong' : '/student/vocabulary')} onToast={onToast} />}
-    {!noCourses && view === 'vocabTest' && <VocabularyTest courseId={vocabCourseId} onQuit={() => navigate('vocabulary')} onFinish={() => navigate('vocabResult')} />}
-    {!noCourses && view === 'vocabResult' && <VocabularyResult courseId={vocabCourseId} onBackToVocabulary={() => navigate('vocabulary')} onRetest={() => navigate('vocabTest')} onToast={onToast} />}
+    {!noCourses && view === 'vocabulary' && <Vocabulary filter={path === '/student/vocabulary/wrong' ? 'wrong' : 'all'} onOpenTest={(week) => { setVocabWeek(week); navigate('vocabTest'); }} onFilterChange={(filter) => onNavigate(filter === 'wrong' ? '/student/vocabulary/wrong' : '/student/vocabulary')} onToast={onToast} />}
+    {!noCourses && view === 'vocabTest' && <VocabularyTest week={vocabWeek} onQuit={() => navigate('vocabulary')} onFinish={() => navigate('vocabResult')} />}
+    {!noCourses && view === 'vocabResult' && <VocabularyResult onBackToVocabulary={() => navigate('vocabulary')} onRetest={(week) => { setVocabWeek(week); navigate('vocabTest'); }} onToast={onToast} />}
     {!noCourses && view === 'history' && <CorrectionHistory subject={subject} onCustomPractice={startCustomPractice} onToast={onToast} />}
     {view === 'me' && <StudentProfile session={session} onSessionUpdate={onSessionUpdate} onToast={onToast} onLogout={onLogout} onReset={onReset} onReplay={onReplay} />}
   </main></div>;
