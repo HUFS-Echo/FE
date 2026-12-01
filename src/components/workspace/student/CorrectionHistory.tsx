@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { ApiError } from '../../../api/client';
 import { useApi, ApiErrorState, ApiLoadingState } from '../../../api/useApi';
 import { getCorrections, reportCorrection } from '../../../api/corrections';
+import { FORMAT_LABELS } from '../../../api/practiceSets';
 import { getCourseIdFromLegacySubject, getCourseWeeks } from '../../../api/studentCourses';
 import type { Correction, FeedbackReportType } from '../../../api/types';
 import type { SubjectId } from '../../../config/learning';
@@ -53,8 +54,13 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
   const courseId = getCourseIdFromLegacySubject(subject);
   const weeksApi = useApi(() => getCourseWeeks(courseId), [courseId]);
   // 교정 기록은 선택한 과목(courseId)의 주차별 오답만 보여 줍니다. 과목을 바꾸면 다시 조회해요. 주차 없이 전체를 부르지 않아요.
-  // 자유 연습 탭도 같은 과목에서 week가 null인 교정만 보여 줘요.
-  const corrections = useApi(() => week == null ? Promise.resolve(null) : week === 'free' ? getCorrections({ courseId, freeOnly: true }) : getCorrections({ courseId, week }), [courseId, week]);
+  // 자유 연습 탭은 week=free로 같은 과목의 자유 연습 교정만 불러와요.
+  const corrections = useApi(() => week == null ? Promise.resolve(null) : getCorrections({ courseId, week }), [courseId, week]);
+  // '자유 연습' 탭은 hasFreePractice가 true일 때만 보여 줘요. 탭을 바꾸는 동안(응답 전)에는 마지막 값을 유지합니다.
+  const [hasFreePractice, setHasFreePractice] = useState(false);
+  useEffect(() => { setHasFreePractice(false); }, [courseId]);
+  useEffect(() => { if (corrections.data) setHasFreePractice(corrections.data.hasFreePractice ?? false); }, [corrections.data]);
+  const showFreeTab = isFree || hasFreePractice;
   const items = corrections.data?.items ?? [];
   const weeks = weeksApi.data?.weeks ?? [];
   const currentWeek = weeksApi.data?.currentWeek ?? null;
@@ -176,8 +182,10 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
   return <div className="history">
     <header className="page-head"><div><p className="eyebrow">REVISÃO · {weekLabel ? `${weekLabel} 기록` : '기록'}</p><h1>교정 기록</h1><p className="page-head__sub">주차별로 틀렸던 문제를 모아봤어요. 주차마다 AI 맞춤 연습으로 같은 실수를 다시 풀어보세요.</p></div></header>
     <div className={`history__filter-wrap${filterEdges.left ? ' has-overflow-left' : ''}${filterEdges.right ? ' has-overflow-right' : ''}`}><div className="history__filters" ref={filtersRef} role="group" aria-label="주차 선택">
-      <button ref={(node) => { if (node) tabRefs.current.set('free', node); }} type="button" className={isFree ? 'is-active' : ''} aria-pressed={isFree} onClick={() => selectWeek('free')}>자유 연습</button>
-      <span className="history__filters-divider" aria-hidden="true" />
+      {showFreeTab && <>
+        <button ref={(node) => { if (node) tabRefs.current.set('free', node); else tabRefs.current.delete('free'); }} type="button" className={isFree ? 'is-active' : ''} aria-pressed={isFree} onClick={() => selectWeek('free')}>자유 연습</button>
+        <span className="history__filters-divider" aria-hidden="true" />
+      </>}
       {weeks.map((item) => <button ref={(node) => { if (node) tabRefs.current.set(item.week, node); }} key={item.week} type="button" className={`${week === item.week ? 'is-active' : ''} ${item.status === 'LOCKED' ? 'is-locked' : ''}`} aria-pressed={week === item.week} disabled={item.status === 'LOCKED'} onClick={() => selectWeek(item.week)}>{item.week}주차</button>)}
     </div></div>
 
@@ -228,11 +236,15 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
 function MistakeCard({ item, free = false, onReport }: { item: Correction; free?: boolean; onReport: () => void }) {
   // 자유 연습 탭에서는 과목명 자리에 "자유 연습"을 보여 줍니다.
   const source = free ? '자유 연습' : item.courseTitle;
-  // 실서버 B8에는 아직 틀렸던 문제 정보가 없어서, 값이 없으면 박스와 유형 칩을 숨깁니다.
+  // 문제를 찾을 수 없는 교정(작문·회화 기능 등)은 세 칸이 모두 null이라 박스와 유형 칩을 숨깁니다.
   const hasProblem = Boolean(item.instruction || item.prompt);
+  // questionType은 문항 형식 코드예요. 화면 이름은 FORMAT_LABELS로 붙입니다.
+  const typeLabel = item.questionType ? FORMAT_LABELS[item.questionType] ?? item.questionType : null;
+  // prompt는 포르투갈어(문장·대화·대본·지문)일 수도, 한국어(써야 할 내용·상황 설명)일 수도 있어요.
+  const promptLang = item.prompt && /[ㄱ-ㅎ가-힣]/.test(item.prompt) ? 'ko' : 'pt';
   return <article className="history-item history-mistake">
-    <div className="history-mistake__meta"><span>{formatCorrectionDate(item.createdAt)}</span>{source && <><i aria-hidden="true">·</i><span>{source}</span></>}{item.questionType && <span className="history-mistake__type">{item.questionType}</span>}</div>
-    {hasProblem && <div className="history-mistake__problem"><span className="history-mistake__label">틀렸던 문제</span>{item.instruction && <p className="history-mistake__instruction">{item.instruction}</p>}{item.prompt && <p className="history-mistake__prompt" lang="pt">{item.prompt}</p>}</div>}
+    <div className="history-mistake__meta"><span>{formatCorrectionDate(item.createdAt)}</span>{source && <><i aria-hidden="true">·</i><span>{source}</span></>}{typeLabel && <span className="history-mistake__type">{typeLabel}</span>}</div>
+    {hasProblem && <div className="history-mistake__problem"><span className="history-mistake__label">틀렸던 문제</span>{item.instruction && <p className="history-mistake__instruction">{item.instruction}</p>}{item.prompt && <p className="history-mistake__prompt" lang={promptLang}>{item.prompt}</p>}</div>}
     <p className="history-mistake__line"><span className="history-mistake__chip is-mine">내 답</span><span className="strike" lang="pt">{item.original}</span><ArrowIcon /><span className="history-mistake__chip is-fixed">교정</span><b lang="pt">{item.corrected}</b></p>
     {item.reviewStatus === 'AI_ERROR' && <span className="history-mistake__review">AI 오류로 확인됨</span>}
     {item.reviewStatus === 'CUSTOM' && <span className="history-mistake__review">교수님이 고친 교정</span>}
