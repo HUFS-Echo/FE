@@ -314,3 +314,12 @@ A14 weeks에 범위가 없는 주차의 status 값 미정 (프론트는 null →
 - **서버:** 시드 자료(`Português_A1_2026.pdf`)는 `fileUrl`이 null이고, `GET /prof/materials/{id}/file`이 404 "요청한 정보를 찾을 수 없어요."를 줍니다.
 - **프론트(반영 완료):** 교수 마이페이지 강의자료 보관함에서 `fileUrl`이 있는 자료에 "보기" 버튼이 나옵니다. Bearer가 필요해서 `fetch`로 받아 Blob URL로 새 탭에 엽니다(`getMaterialFileUrl`). 파일이 없는 자료는 버튼을 숨기고, 열려다 404이면 "이 강의자료는 서버에 PDF 파일이 없어요. PDF를 새로 올려 주세요."를 보여 줍니다. AI 문제 생성은 같은 API로 받은 PDF에서 선택한 쪽만 잘라 보냅니다. 범위 설정 화면의 PDF 뷰어(쪽 이동)는 만들지 않았습니다.
 - **결정 질문:** 범위 설정에 PDF 뷰어를 넣을지, 시드 자료에도 파일을 넣어 줄 수 있는지.
+
+### 53. 풀이 결과와 교정 목록 — B5 `POST /api/attempts/{id}/submit` (명세 11.29)
+- **서버:** 제출 응답에 `modelAnswer`·`explanation`·`correctionId`·`answerText`·`transcript`가 있고, `data.corrections`(이번 제출의 교정 목록)와 서버가 계산한 `elapsedSeconds`가 있습니다. 이미 제출한 주차를 다시 열면 같은 모양의 `result`가 시작 응답에 같이 옵니다.
+- **프론트(반영 완료):** 정답·해설은 `modelAnswer`·`explanation`, 내가 쓴 답은 `answerText`(객관식은 보기 문장)·`transcript`(녹음을 글로 바꾼 것)를 씁니다. 학습 완료 화면의 "오늘 고친 문장"은 서버의 `corrections`를 그대로 보여 줍니다(문법). 읽기와 쓰기·회화는 제목이 "학습 마무리"인 같은 카드에 교정이 있으면 목록으로, 없으면 안내 문구로 보여 줍니다. 연습 시간은 서버의 `elapsedSeconds`이고 클라이언트 시간은 보내지 않습니다. 텍스트 답 2000자, 녹음 3MB는 보내기 전에 안내합니다. 오류(400 `INVALID_AUDIO`, 409 `GRADING_IN_PROGRESS`, 413, 503 `AI_UNAVAILABLE`)는 서버 코드와 문구 그대로 전달하고 화면에는 "다시 시도" 안내가 나옵니다.
+- **결정 질문:** 읽기와 쓰기·회화의 학습 완료 화면에도 "오늘 고친 문장" 목록을 보여 줘도 되나요? 지금은 서버에 교정이 있을 때만 같은 카드에 나옵니다.
+
+### 54. 주차 문제 목록·자유 연습 보기 — B2 `GET /api/lessons`, `GET /api/practice/{mode}`
+- **서버:** `GET /api/lessons?sectionId=`는 수강 분반의 풀 수 있는 주차 문제 목록(수강하지 않는 분반은 404), `GET /api/practice/{mode}`는 자유 연습 문제 보기(지원하지 않는 mode는 400)입니다.
+- **프론트:** API 함수 `getWeeklyLessons(sectionId)`, `getPracticeView(mode)`를 만들어 두었지만 화면은 부르지 않습니다. 학생 홈(`practice.lessonId`)과 주차 목록(`weeks[].lessonId`)이 `lessonId`를 이미 주고, 자유 연습은 `POST /api/attempts { mode, courseId }`가 문제까지 내려주기 때문입니다. 학생용 과목 응답에는 `sectionId`도 없습니다.
