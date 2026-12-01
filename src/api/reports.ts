@@ -54,7 +54,11 @@ async function liveWeeklyFacts(filters: ApiQuery) {
   const scope = await findScope(filters);
   if (!scope || scope.status === 'DRAFT' || scope.status === 'SCHEDULED') return null;
   try { return { scope, facts: await fetchRequest<ReportFacts>({ method: 'GET', path: '/prof/reports/weekly', query: { scopeId: scope.scopeId } }) }; }
-  catch (error) { if (error instanceof ApiError && error.code === 404) return null; throw error; }
+  catch (error) {
+    if (error instanceof ApiError && error.code === 404) return null;
+    // 명세(11.28): DATA_READ_FAILED → INTERNAL_SERVER_ERROR로 통합. 500은 오류로 전달합니다.
+    throw error;
+  }
 }
 async function liveWeeklyReport(filters: ApiQuery): Promise<WeeklyReport> {
   const found = await liveWeeklyFacts(filters);

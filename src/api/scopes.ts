@@ -1,4 +1,4 @@
-import { getDemoState, updateDemoState, type LearningScope as StoredScope } from '../lib/demoStore';
+﻿import { getDemoState, updateDemoState, type LearningScope as StoredScope } from '../lib/demoStore';
 import { createScopeExercises } from '../config/scopePreview';
 import { DEMO_REFERENCE_DATE, DEMO_WEEK_DATES } from './mockDate';
 import { ApiError, USE_MOCK, fail, fetchFile, fetchRequest, mockRequest } from './client';
@@ -54,7 +54,7 @@ function mockGenerateExercises(input: { courseId: number; materialId: number; st
   if (!input.exerciseType) fail(400, 'INVALID_EXERCISE_TYPE', '출제 유형을 선택해 주세요.');
   const subject = input.courseId === 2 ? '포르투갈어 읽기와 쓰기' as const : input.courseId === 3 ? '포르투갈어 회화' as const : '포르투갈어 문법' as const;
   const exercises = createScopeExercises(subject, input.startPage, input.endPage);
-  return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: exercises.slice(0, input.count).map((item) => ({ format: 'MULTIPLE_CHOICE', sentence: item.prompt, choices: item.options ?? null, answer: item.answer, sourcePage: item.page, explanation: item.explanation })) };
+  return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: exercises.slice(0, input.count).map((item) => ({ format: 'MULTIPLE_CHOICE' as Question['format'], sentence: item.prompt, choices: item.options ?? null, answer: item.answer, sourcePage: item.page, explanation: item.explanation })) };
 }, 'AI 연습 문제를 만들었어요.'); }
 
 // ───────────────────────── 실제 서버 연동 ─────────────────────────
@@ -63,7 +63,8 @@ type ScopeRow = { scopeId: number; week: number; startDate: string; endDate: str
 type ScopeListResponse = { studentCount: number; scopes: ScopeRow[] };
 type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType; /** 명세(11.28): 문제를 통째로 보냅니다. 서버가 아직 안 받으면 무시돼요. */ questions?: ApiQuestion[] };
 type ApiQuestion = { questionId?: number; format: string; sentence: string; choices?: string[]; answer: string; sourcePage?: number; explanation?: string };
-export type GenerateExercisesInput = { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number; /** 실제 서버는 범위를 먼저 임시 저장한 뒤 생성하므로 아래 값이 필요합니다. */ sectionId?: number; week?: number; title?: string; scopeId?: number };
+export type GenerateExercisesInput = { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number; sectionId?: number; week?: number; title?: string; scopeId?: number };
+export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
 
 const textOf = (value: unknown): string => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
 type DraftItem = { template_id?: string; student_view?: Record<string, unknown>; grading?: Record<string, unknown> };
@@ -205,9 +206,10 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
   const body = new FormData();
   body.append('pdf', await slicePdf(file.blob, input.startPage, input.endPage), file.fileName ?? 'material.pdf');
   // label은 영역 이름이 아니라 "주차 이름"(최대 80자)입니다.
-  const draft = await fetchRequest<{ status?: string; items?: unknown[] }>({ method: 'POST', path: '/prof/scopes/ai/exercises', query: { mode, label: title, scopeId }, body });
+    // 명세(11.28): Gemini 호출 실패·API 키 없음은 503 AI_UNAVAILABLE 하나로 오고, 서버 문구가 그대로 전달됩니다.
+  const draft = await fetchRequest<{ status?: string; summary_ko?: string; items?: unknown[]; lessonId?: string; scopeId?: number }>({ method: 'POST', path: '/prof/scopes/ai/exercises', query: { mode, label: title, scopeId }, body });
   if (draft.status === 'insufficient_source') fail(422, 'INSUFFICIENT_SOURCE', '선택한 쪽 범위에서 문제를 만들 자료가 부족해요. 범위를 넓히거나 다른 쪽을 골라 주세요.');
-  return { exerciseType: input.exerciseType, scopeTitle: title, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: extractQuestions(draft).slice(0, input.count) };
+  return { exerciseType: input.exerciseType, scopeTitle: draft.summary_ko ?? title, lessonId: draft.lessonId, scopeId: draft.scopeId ?? scopeId, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: extractQuestions(draft).slice(0, input.count) };
 }
 
 /** A19 POST /prof/scopes — 범위를 임시 저장합니다(문제는 A24가 저장). */
@@ -221,4 +223,4 @@ export function getScope(scopeId: number) { return USE_MOCK ? mockGetScope(scope
 /** A23 POST /prof/scopes/{scopeId}/publish — 응답: { lessonId, scopeId, week, label, status } */
 export function publishScope(scopeId: number) { return USE_MOCK ? mockPublishScope(scopeId) : livePublishScope(scopeId); }
 /** A24 POST /prof/scopes/ai/exercises */
-export function generateExercises(input: GenerateExercisesInput) { return USE_MOCK ? mockGenerateExercises(input) : liveGenerateExercises(input); }
+export function generateExercises(input: GenerateExercisesInput): Promise<GenerateExercisesResult> { return USE_MOCK ? mockGenerateExercises(input) : liveGenerateExercises(input); }
