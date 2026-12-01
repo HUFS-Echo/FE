@@ -1,4 +1,4 @@
-﻿import { getDemoState, updateDemoState, type LearningScope as StoredScope } from '../lib/demoStore';
+import { getDemoState, updateDemoState, type LearningScope as StoredScope } from '../lib/demoStore';
 import { createScopeExercises } from '../config/scopePreview';
 import { DEMO_REFERENCE_DATE, DEMO_WEEK_DATES } from './mockDate';
 import { ApiError, USE_MOCK, fail, fetchRequest, mockRequest } from './client';
@@ -6,18 +6,38 @@ import { ensureCourseMap, toRealCourseId, toSlotCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
 import { FORMAT_LABELS, TEMPLATE_FORMATS } from './practiceSets';
 import type { ExerciseType, LearningScope, Question, ScopeList, ScopeStatus } from './types';
-const asApiScope = (scope: StoredScope): LearningScope => ({ scopeId: scope.scopeId, courseId: scope.courseId, sectionId: scope.sectionId, week: scope.week, materialId: scope.materialId, startPage: scope.startPage, endPage: scope.endPage, title: scope.title, exerciseType: scope.exerciseType, questions: scope.questions, status: scope.status, updatedAt: scope.updatedAt });
+const asApiScope = (scope: StoredScope): LearningScope => ({ scopeId: scope.scopeId, courseId: scope.courseId, sectionId: scope.sectionId, week: scope.week, materialId: scope.materialId, startPage: scope.startPage, endPage: scope.endPage, title: scope.title, exerciseType: scope.exerciseType, questions: scope.questions, status: scope.status, updatedAt: scope.updatedAt, startDate: scope.startDate, endDate: scope.endDate });
+/** 게시 기간 검사: "YYYY-MM-DD" 형식, 종료일 ≥ 시작일(서버도 같은 규칙으로 400 INVALID_INPUT). */
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+export function scopePeriodError(startDate?: string | null, endDate?: string | null): string {
+  if ((startDate && !DATE_PATTERN.test(startDate)) || (endDate && !DATE_PATTERN.test(endDate))) return '날짜 형식을 확인해 주세요.';
+  if (startDate && endDate && endDate < startDate) return '게시 종료일은 시작일보다 빠를 수 없어요.';
+  return '';
+}
+const assertPeriod = (startDate?: string | null, endDate?: string | null) => { const error = scopePeriodError(startDate, endDate); if (error) fail(400, 'INVALID_INPUT', error); };
+/** "YYYY-MM-DD"에 days일을 더합니다(시작일만 보내면 서버는 종료일을 시작일 + 6일로 정해요). */
+export function addDays(date: string, days: number) {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + days));
+  return next.toISOString().slice(0, 10);
+}
+/** 목 전용: 게시된 범위의 상태를 날짜로 다시 계산합니다(실서버도 날짜로 계산). */
+const statusForPeriod = (startDate: string, endDate: string): ScopeStatus => endDate < DEMO_REFERENCE_DATE ? 'DONE' : startDate <= DEMO_REFERENCE_DATE ? 'IN_PROGRESS' : 'SCHEDULED';
+const PUBLISHED_STATUSES: ScopeStatus[] = ['SCHEDULED', 'IN_PROGRESS', 'DONE'];
 const requireScope = (scopeId: number) => { const scope = getDemoState().scopes.find((item) => item.scopeId === scopeId); if (!scope) fail(404, 'SCOPE_NOT_FOUND', '학습 범위를 찾을 수 없어요.'); return scope; };
 /** A19 POST /prof/scopes — Bearer(교수만) */
-function mockCreateScope(input: { courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; questions: Question[]; title?: string }) { return mockRequest<{ scopeId: number; status: ScopeStatus }>('A19', () => {
+export type CreateScopeInput = { courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; questions: Question[]; title?: string; /** 게시 기간(선택). 둘 다 빼면 서버가 다른 주차에서 이어 자동 계산, 시작일만 보내면 종료일 = 시작일 + 6일 */ startDate?: string; endDate?: string };
+function mockCreateScope(input: CreateScopeInput) { return mockRequest<{ scopeId: number; status: ScopeStatus }>('A19', () => {
   if (!input.materialId) fail(400, 'INVALID_PAGE_RANGE', '강의자료를 먼저 골라 주세요.');
+  assertPeriod(input.startDate, input.endDate);
   const rangeError = pageRangeError(input.startPage, input.endPage);
   if (rangeError) fail(400, 'INVALID_PAGE_RANGE', rangeError);
   if (getDemoState().scopes.some((scope) => scope.courseId === input.courseId && scope.sectionId === input.sectionId && scope.week === input.week)) fail(409, 'SCOPE_ALREADY_EXISTS', '이 주차에는 이미 학습 범위가 있어요.');
   const scopeId = Date.now();
   const range = `${input.startPage}–${input.endPage}`;
-  const dates = DEMO_WEEK_DATES[input.week] ?? DEMO_WEEK_DATES[3];
-  const scope: StoredScope = { scopeId, courseId: input.courseId, sectionId: input.sectionId, week: input.week, materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, startDate: dates.startDate, endDate: dates.endDate, pdfPages: range, title: input.title ?? '', exerciseType: input.exerciseType, questions: input.questions, status: 'DRAFT', participants: null, accuracy: null, updatedAt: new Date().toISOString() };
+  const weekDates = DEMO_WEEK_DATES[input.week] ?? DEMO_WEEK_DATES[3];
+  const dates = input.startDate ? { startDate: input.startDate, endDate: input.endDate ?? addDays(input.startDate, 6) } : weekDates;
+  const scope: StoredScope = { scopeId, courseId: input.courseId, sectionId: input.sectionId, week: input.week, materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, startDate: dates.startDate, endDate: dates.endDate, pdfPages: range, title: input.title ?? '', exerciseType: input.exerciseType, questions: input.questions, status: 'DRAFT', participants: null, accuracy: null, updatedAt: new Date().toISOString(), ...(input.startDate ? { periodEdited: true } : {}) };
   updateDemoState((state) => ({ ...state, scopes: [...state.scopes, scope] }));
   return { scopeId, status: 'DRAFT' as const };
 }, '학습 범위를 만들었어요.'); }
@@ -30,11 +50,20 @@ function mockGetScopes(courseId = 1, sectionId = 1) { return mockRequest<ScopeLi
 }); }
 /** A21 PUT /prof/scopes/{scopeId} — Bearer(교수만) */
 function mockUpdateScope(scopeId: number, input: Partial<Omit<LearningScope, 'status'>>) { return mockRequest<LearningScope>('A21', () => {
-  requireScope(scopeId);
+  const current = requireScope(scopeId);
+  const startDate = input.startDate ?? current.startDate;
+  const endDate = input.endDate ?? current.endDate;
+  assertPeriod(startDate, endDate);
+  const periodGiven = Boolean(input.startDate || input.endDate);
   let updated!: StoredScope;
   updateDemoState((state) => ({ ...state, scopes: state.scopes.map((scope) => {
     if (scope.scopeId !== scopeId) return scope;
-    updated = { ...scope, ...input, scopeId, pdfPages: input.startPage !== undefined || input.endPage !== undefined ? `${input.startPage ?? scope.startPage}–${input.endPage ?? scope.endPage}` : scope.pdfPages, updatedAt: new Date().toISOString() };
+    // 게시된 범위(예약·진행 중·종료)는 기간만 바뀌고 나머지 입력은 무시합니다(서버와 같은 동작, 200). 상태는 날짜로 다시 계산해요.
+    if (PUBLISHED_STATUSES.includes(scope.status)) {
+      updated = { ...scope, startDate, endDate, status: statusForPeriod(startDate, endDate), updatedAt: new Date().toISOString(), ...(periodGiven ? { periodEdited: true } : {}) };
+      return updated;
+    }
+    updated = { ...scope, ...input, scopeId, startDate, endDate, ...(periodGiven ? { periodEdited: true } : {}), pdfPages: input.startPage !== undefined || input.endPage !== undefined ? `${input.startPage ?? scope.startPage}–${input.endPage ?? scope.endPage}` : scope.pdfPages, updatedAt: new Date().toISOString() };
     return updated;
   }) }));
   return asApiScope(updated);
@@ -66,7 +95,7 @@ function mockGenerateExercises(input: { courseId: number; materialId: number; st
 type ScopeDetailResponse = { scopeId: number; courseId: number; sectionId: number; week: number; startDate: string; endDate: string; materialId: number | null; startPage: number | null; endPage: number | null; title: string | null; exerciseType: ExerciseType | null; /** 명세에는 있지만 서버가 아직 안 줄 수 있어요. */ questions?: unknown; status: ScopeStatus; updatedAt: string };
 type ScopeRow = { scopeId: number; week: number; startDate: string; endDate: string; pdfPages: string | null; title: string | null; exerciseType?: ExerciseType | null; status: ScopeStatus; participants: number | null; accuracy: number | null };
 type ScopeListResponse = { studentCount: number; scopes: ScopeRow[] };
-type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType; /** 명세(11.28): 문제를 통째로 보냅니다. 서버가 아직 안 받으면 무시돼요. */ questions?: ApiQuestion[] };
+type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType; /** 게시 기간(선택, YYYY-MM-DD). 빼면 POST는 자동 계산, PUT은 기존 기간 유지 */ startDate?: string; endDate?: string; /** 명세(11.28): 문제를 통째로 보냅니다. 서버가 아직 안 받으면 무시돼요. */ questions?: ApiQuestion[] };
 type ApiQuestion = { questionId?: number; format: string; sentence: string; choices?: string[]; answer: string; sourcePage?: number; explanation?: string };
 export type GenerateExercisesInput = { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number; sectionId?: number; week?: number; title?: string; scopeId?: number };
 export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
@@ -148,12 +177,15 @@ const toApiQuestions = (scopeId: number | undefined, questions: Question[]): Api
     ...(question.explanation ? { explanation: question.explanation } : {}),
   }));
 };
+/** 보낼 날짜만 담습니다(없으면 키를 빼서 서버 기본 동작을 따릅니다). */
+const periodBody = (input: { startDate?: string; endDate?: string }) => ({ ...(input.startDate ? { startDate: input.startDate } : {}), ...(input.endDate ? { endDate: input.endDate } : {}) });
 const clampTitle = (body: ScopeBody): ScopeBody => ({ ...body, title: body.title.slice(0, 100) });
 const putScope = (scopeId: number, body: ScopeBody) => fetchRequest<{ scopeId: number; updatedAt: string }>({ method: 'PUT', path: `/prof/scopes/${scopeId}`, body: clampTitle(body) });
 /** 같은 주차에 내용 없는 DRAFT 자리가 이미 있으면(POST는 409) 그 자리를 채웁니다. */
-const liveCreateScope = async (input: { courseId: number; sectionId: number; week: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; title?: string; questions?: Question[] }) => {
+const liveCreateScope = async (input: Omit<CreateScopeInput, 'questions'> & { questions?: Question[] }) => {
+  assertPeriod(input.startDate, input.endDate);
   const sectionId = await resolveSectionId(input.courseId, input.sectionId);
-  const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title: input.title ?? '', exerciseType: input.exerciseType, ...(input.questions?.length ? { questions: toApiQuestions(undefined, input.questions) } : {}) };
+  const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title: input.title ?? '', exerciseType: input.exerciseType, ...periodBody(input), ...(input.questions?.length ? { questions: toApiQuestions(undefined, input.questions) } : {}) };
   const courseId = await toRealCourseId(input.courseId);
   const slot = (await rawScopes(courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
   if (slot) { await putScope(slot.scopeId, body); return { scopeId: slot.scopeId, status: slot.status }; }
@@ -184,14 +216,17 @@ const liveGetScope = async (scopeId: number): Promise<LearningScope> => {
   // 명세(2026.11.28)는 상세 응답에 questions를 같이 내려주지만 서버는 아직 안 줘요. 있으면 그대로 쓰고, 없으면 예전처럼 AI 출제 초안 조회로 가져옵니다.
   const questions = Array.isArray(detail.questions) ? normalizeQuestions(detail.questions) : await liveGetExercises(scopeId);
   if (Array.isArray(detail.questions)) serverQuestionIds.set(scopeId, new Set(questions.map((question) => question.questionId)));
-  return { scopeId: detail.scopeId, courseId: toSlotCourseId(detail.courseId), sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions, status: detail.status, updatedAt: detail.updatedAt };
+  return { scopeId: detail.scopeId, courseId: toSlotCourseId(detail.courseId), sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions, status: detail.status, updatedAt: detail.updatedAt, startDate: detail.startDate, endDate: detail.endDate };
 };
 const liveUpdateScope = async (scopeId: number, input: Partial<Omit<LearningScope, 'status'>>): Promise<LearningScope> => {
+  assertPeriod(input.startDate, input.endDate);
   // PUT은 5개 필드를 모두 받으므로 비어 있는 값은 서버의 현재 값으로 채웁니다. 문제 내용은 PUT 대상이 아니라 이 요청에 포함하지 않습니다.
   const current = input.materialId === undefined || input.startPage === undefined || input.endPage === undefined || input.title === undefined || input.exerciseType === undefined
     ? await fetchRequest<ScopeDetailResponse>({ method: 'GET', path: `/prof/scopes/${scopeId}` }) : null;
   const body: ScopeBody = { materialId: input.materialId ?? current!.materialId ?? 0, startPage: input.startPage ?? current!.startPage ?? 1, endPage: input.endPage ?? current!.endPage ?? 1, title: input.title ?? current!.title ?? '', exerciseType: input.exerciseType ?? current!.exerciseType ?? 'GRAMMAR' };
-  const saved = await putScope(scopeId, input.questions ? { ...body, questions: toApiQuestions(scopeId, input.questions) } : body);
+  // 기간은 보낸 것만 바뀌고, 빼면 서버가 기존 기간을 유지해요. 게시된 범위는 기간만 반영되고 나머지는 서버가 무시합니다(200).
+  const withPeriod: ScopeBody = { ...body, ...periodBody(input) };
+  const saved = await putScope(scopeId, input.questions ? { ...withPeriod, questions: toApiQuestions(scopeId, input.questions) } : withPeriod);
   return { ...(input as LearningScope), ...body, scopeId, questions: input.questions ?? [], updatedAt: saved.updatedAt };
 };
 const livePublishScope = async (scopeId: number) => {
@@ -244,7 +279,7 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
 }
 
 /** A19 POST /prof/scopes — 범위를 임시 저장합니다(문제는 A24가 저장). */
-export function createScope(input: Parameters<typeof mockCreateScope>[0]) { return USE_MOCK ? mockCreateScope(input) : liveCreateScope(input); }
+export function createScope(input: CreateScopeInput) { return USE_MOCK ? mockCreateScope(input) : liveCreateScope(input); }
 /** A20 GET /prof/scopes?courseId=&sectionId= */
 export function getScopes(courseId = 1, sectionId = 1) { return USE_MOCK ? mockGetScopes(courseId, sectionId) : liveGetScopes(courseId, sectionId); }
 /** A21 PUT /prof/scopes/{scopeId} */
