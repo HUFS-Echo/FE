@@ -467,6 +467,21 @@ export const CORRECTION_HISTORY: HistoryItem[] = [
     explanation: 'Coreia는 여성 명사라서 de + a = da로 써요.', repeat: 1,
     practice: { instruction: '빈칸에 알맞은 표현을 고르세요.', sentence: 'O João é ____ Portugal.', choices: ['de', 'do', 'da', 'dos'], answer: 'de', explanation: 'Portugal은 관사 없이 쓰는 나라 이름이라 de만 써요.' },
   },
+  // 자유 연습에서 나온 교정(주차 없음). 주차 탭에는 섞이지 않고 "자유 연습" 탭에만 보여요.
+  {
+    id: 'h9', date: '어제', week: '자유 연습', subject: 'writing',
+    questionType: '자유 쓰기', instruction: '쓰고 싶은 문장을 자유롭게 써 보세요.', prompt: 'O que você fez no fim de semana?',
+    original: 'Eu vai ao parque com minha amiga.', corrected: 'Eu fui ao parque com minha amiga.', tag: '과거형',
+    explanation: '지난 주말에 한 일이라 ir의 과거형 fui를 써요.', repeat: 0,
+    practice: { instruction: '빈칸에 알맞은 ir의 과거형을 고르세요.', sentence: 'Ontem eu ____ ao cinema.', choices: ['vou', 'fui', 'foi', 'vai'], answer: 'fui', explanation: 'ontem(어제)은 지난 일이라 ir의 과거형 fui를 써요.' },
+  },
+  {
+    id: 'h10', date: '11.18', week: '자유 연습', subject: 'speaking',
+    questionType: '자유 말하기', instruction: '질문에 자유롭게 답해 보세요.', prompt: 'Qual é a sua comida favorita?',
+    original: 'A minha comida favorito é bibimbap.', corrected: 'A minha comida favorita é bibimbap.', tag: '형용사 성 일치',
+    explanation: 'comida는 여성 명사라서 형용사도 여성형 favorita를 써요.', repeat: 1,
+    practice: { instruction: '빈칸에 알맞은 형용사 형태를 고르세요.', sentence: 'A minha cor ____ é azul.', choices: ['favorito', 'favorita', 'favoritos', 'favoritas'], answer: 'favorita', explanation: 'cor는 여성 명사라서 형용사도 여성형 favorita를 써요.' },
+  },
 ];
 
 /* ------------------------------------------------------------------ */

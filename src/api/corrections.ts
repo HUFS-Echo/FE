@@ -8,7 +8,10 @@ import { createRelativeMockTimestamp } from './mockDate';
 
 /** B8 GET /student/corrections?week=&courseId=&cursor=&size=20 — Bearer(학생만) */
 const correctionSchedule: Array<[number, string]> = [[0, '10:42'], [0, '09:18'], [1, '16:05'], [1, '14:32']];
-const correctionWeeks = [...new Set(CORRECTION_HISTORY.map((item) => Number(item.week.replace(/\D/g, ''))).filter((week) => Number.isInteger(week)))].sort((a, b) => a - b);
+/** "3주차" → 3, 숫자가 없으면(예: "자유 연습") null */
+const weekOf = (label: string): number | null => { const value = Number(label.replace(/\D/g, '')); return Number.isInteger(value) && value > 0 ? value : null; };
+// 기록이 있는 주차 목록(자유 연습은 넣지 않아요).
+const correctionWeeks = [...new Set(CORRECTION_HISTORY.map((item) => weekOf(item.week)).filter((week): week is number => week != null))].sort((a, b) => a - b);
 const reportTypeLabels: Record<FeedbackReportType, string> = {
   OVER_CORRECTION: '과잉 교정',
   TERM_CONFUSION: '문법 용어 혼동',
@@ -53,13 +56,14 @@ async function fetchAllCorrections(filters: CorrectionFilters): Promise<Correcti
   return { ...data, weeks: data.weeks ?? [], items: data.items.map((item: Correction) => ({ ...item, reported: isReported(item, reportedIds) })) };
 }
 /** firstPageOnly: 첫 페이지만 받습니다(사이드바 '새 교정' 배지처럼 건수만 필요할 때). */
-type CorrectionFilters = { week?: number; courseId?: number; cursor?: string; size?: number; firstPageOnly?: boolean };
+/** freeOnly: 자유 연습(week가 null)에서 나온 교정만 */
+type CorrectionFilters = { week?: number; courseId?: number; cursor?: string; size?: number; firstPageOnly?: boolean; freeOnly?: boolean };
 export function getCorrections(filters: CorrectionFilters = {}) {
   return request<CorrectionList>('B8', () => {
     const feedback = getDemoState().feedback;
     const items = CORRECTION_HISTORY.map((item, index) => {
       const correctionId = index + 1;
-      const week = Number(item.week.replace(/\D/g, '')) || 3;
+      const week = weekOf(item.week);
       const report = feedback.find((entry) => entry.correctionId === correctionId);
       // 교수가 처리한 신고만 reviewStatus로 보이고(AI 교정이 맞다고 한 경우는 null), CUSTOM이면 교정·설명이 교수가 쓴 내용으로 바뀝니다.
       const resolved = report?.status === 'RESOLVED' ? report : undefined;
@@ -82,9 +86,16 @@ export function getCorrections(filters: CorrectionFilters = {}) {
         ...(item.prompt ? { prompt: item.prompt } : {}),
         reported: Boolean(report) || Boolean(item.reported),
       };
-    }).filter((item) => (!filters.week || item.week === filters.week) && (!filters.courseId || item.courseId === filters.courseId));
+    }).filter((item) => (filters.freeOnly ? item.week === null : !filters.week || item.week === filters.week) && (!filters.courseId || item.courseId === filters.courseId));
     return { weeks: correctionWeeks, items, nextCursor: null };
-  }, () => fetchAllCorrections(filters));
+  }, async () => {
+    if (!filters.freeOnly) return fetchAllCorrections(filters);
+    // 프론트 제안: B8에 자유 연습만 불러오는 필터(week=free 등) 요청
+    // 지금은 week 없이 불러온 뒤 week가 null인 교정만 남겨요.
+    const { freeOnly: _freeOnly, ...rest } = filters;
+    const data = await fetchAllCorrections({ ...rest, week: undefined });
+    return { ...data, items: data.items.filter((item) => item.week === null) };
+  });
 }
 
 /** B11 POST /corrections/{correctionId}/reports — Bearer(학생만) */
@@ -99,7 +110,7 @@ export function reportCorrection(correctionId: number, input: { type: FeedbackRe
       fail(409, 'ALREADY_REPORTED', '이미 신고한 교정이에요.');
     }
     const reportId = Math.max(30, ...currentState.feedback.map((report) => report.reportId)) + 1;
-    const week = Number(correction.week.replace(/\D/g, '')) || 3;
+    const week = weekOf(correction.week);
     updateDemoState((state) => ({
       ...state,
       feedback: [{

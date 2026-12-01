@@ -10,7 +10,7 @@ import { ReadingPractice } from './ReadingPractice';
 import { WritingPractice } from './WritingPractice';
 import { SpeakingPractice } from './SpeakingPractice';
 import { PracticeSummary, type SummaryData } from './PracticeSummary';
-import { CorrectionHistory } from './CorrectionHistory';
+import { CorrectionHistory, type HistoryTab } from './CorrectionHistory';
 import { CustomPractice } from './CustomPractice';
 import { getLastVocabWeek } from '../../../api/vocabulary';
 import { Vocabulary } from './Vocabulary';
@@ -61,7 +61,7 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   const mainRef = useRef<HTMLElement>(null);
   const customPracticeId = Number(path.split('/')[4]) || undefined;
   /** 교정 기록에서 마지막으로 고른 주차(맞춤 연습에서 돌아올 때 같은 탭을 보여 주려고 기억해요). */
-  const [historyWeek, setHistoryWeek] = useState<number | null>(null);
+  const [historyWeek, setHistoryWeek] = useState<HistoryTab | null>(null);
   useEffect(() => { const refresh = () => coursesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [coursesApi.retry]);
   useEffect(() => {
     const nextView = viewFromPath(path);
@@ -94,9 +94,9 @@ export function StudentShell({ session, path, onNavigate, onToast, onSessionUpda
   }
   function handleNavigate(key: StudentNavKey) { if (key === 'practice') navigate(subject, subject); else navigate(key); }
   /** 교정 기록의 주차 배너에서 시작: 그 주차에 틀린 문제로 맞춤 연습을 만들고 맞춤 연습 화면으로 갑니다. */
-  function startCustomPractice(week: number) { setHistoryWeek(week); void createCustomPractice(null, 10, week).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))).catch((reason: unknown) => onToast(reason instanceof Error ? reason.message : '맞춤 연습을 만들지 못했어요.')); }
+  function startCustomPractice(week: HistoryTab) { setHistoryWeek(week); void createCustomPractice(null, 10, week).then((practice) => onNavigate(pathForView('customPractice', subject, practice.practiceId))).catch((reason: unknown) => onToast(reason instanceof Error ? reason.message : '맞춤 연습을 만들지 못했어요.')); }
   /** 맞춤 연습에서 교정 기록으로 돌아갈 때 같은 주차 탭이 선택되게 합니다. */
-  function backToHistory(week?: number | null) { if (week != null) setHistoryWeek(week); navigate('history'); }
+  function backToHistory(week?: HistoryTab | null) { if (week != null) setHistoryWeek(week); navigate('history'); }
   function complete(data: SummaryData) { setSummary(data); sessionStorage.setItem('hufs-echo.practice-summary.v1', JSON.stringify(data)); navigate('summary', data.subject); }
   // 수강 가능한 과목이 하나도 없으면 포르투갈어 화면 대신 안내만 보여 줍니다(마이페이지는 그대로 사용).
   const noCourses = !!coursesApi.data && !coursesApi.data.courses.some((course) => course.enrolled);

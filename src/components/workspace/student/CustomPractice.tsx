@@ -4,7 +4,7 @@ import { getCorrections } from '../../../api/corrections';
 import type { Correction, CustomPracticeQuestion } from '../../../api/types';
 import { ApiEmptyState, ApiErrorState, ApiLoadingState, useApi } from '../../../api/useApi';
 
-type Props = { practiceId: number; /** 교정 기록으로(시작한 주차 탭으로 돌아갑니다) */ onBack: (week?: number | null) => void };
+type Props = { practiceId: number; /** 교정 기록으로(시작한 주차·자유 연습 탭으로 돌아갑니다) */ onBack: (week?: number | 'free' | null) => void };
 type PracticeQuestion = { id: string; prompt: string; instruction: string; choices: string[]; answer: string; explanation: string; tag: string; courseTitle: string; correctionId?: number };
 function mapQuestions(source: CustomPracticeQuestion[]): PracticeQuestion[] {
   return source.map((item) => ({ id: String(item.questionId), prompt: item.sentence, instruction: item.instruction, choices: item.choices, answer: item.answer ?? item.choices[0] ?? '', explanation: item.explanation, tag: item.tag, courseTitle: item.courseTitle, correctionId: item.correctionId }));
@@ -21,7 +21,7 @@ export function CustomPractice({ practiceId, onBack }: Props) {
   const questions = useMemo(() => customApi.data?.questions ? mapQuestions(customApi.data.questions) : [], [customApi.data]);
   const week = customApi.data?.week ?? null;
   // 이 문제를 만든 교정(오답 줄): correctionId로 찾고, 없으면 같은 실수 유형(tag)의 교정을 씁니다.
-  const sourceApi = useApi(() => week != null ? getCorrections({ week }) : Promise.resolve(null), [week]);
+  const sourceApi = useApi(() => week === 'free' ? getCorrections({ freeOnly: true }) : week != null ? getCorrections({ week }) : Promise.resolve(null), [week]);
   const [index, setIndex] = useState(() => restoredProgress?.index ?? 0);
   const [checkedAnswers, setCheckedAnswers] = useState<Record<string, string>>(() => restoredProgress?.checkedAnswers ?? {});
   const [finished, setFinished] = useState(() => restoredProgress?.finished ?? false);
@@ -36,7 +36,7 @@ export function CustomPractice({ practiceId, onBack }: Props) {
   const isCorrect = current ? picked === current.answer : false;
   const correctCount = questions.filter((question) => checkedAnswers[question.id] === question.answer).length;
   const progress = questions.length ? (finished ? 100 : ((index + (isChecked ? 1 : 0)) / questions.length) * 100) : 0;
-  const weekLabel = week != null ? `${week}주차` : '';
+  const weekLabel = week === 'free' ? '자유 연습' : week != null ? `${week}주차` : '';
   const sourceOf = (question: PracticeQuestion): Correction | undefined => {
     const list = sourceApi.data?.items ?? [];
     return list.find((item) => item.correctionId === question.correctionId) ?? list.find((item) => item.tag === question.tag);
@@ -128,7 +128,7 @@ export function CustomPractice({ practiceId, onBack }: Props) {
             <div>
               <span className="eyebrow">PERSONAL REVIEW{weekLabel ? ` · ${weekLabel}` : ''}</span>
               <h1>{weekLabel ? `${weekLabel} 맞춤 연습` : '맞춤 연습'}</h1>
-              <p>{weekLabel ? `${weekLabel}에 틀린 문제를 바탕으로 AI가 만든 새 문제예요.` : '틀린 문제를 바탕으로 AI가 만든 새 문제예요.'}</p>
+              <p>{week === 'free' ? '자유 연습에서 틀린 문제를 바탕으로 AI가 만든 새 문제예요.' : weekLabel ? `${weekLabel}에 틀린 문제를 바탕으로 AI가 만든 새 문제예요.` : '틀린 문제를 바탕으로 AI가 만든 새 문제예요.'}</p>
             </div>
             <span className="custom-practice__score-pill" aria-live="polite">맞힌 문제 {correctCount}</span>
           </header>
