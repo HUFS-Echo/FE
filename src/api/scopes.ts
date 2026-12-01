@@ -4,7 +4,8 @@ import { DEMO_REFERENCE_DATE, DEMO_WEEK_DATES } from './mockDate';
 import { ApiError, fail, fetchRequest, mockRequest, isMockActive } from './client';
 import { ensureCourseMap, toRealCourseId, toSlotCourseId } from './courseIds';
 import { resolveSectionId } from './profCourses';
-import { FORMAT_LABELS, TEMPLATE_FORMATS } from './practiceSets';
+import { FORMAT_LABELS } from './practiceSets';
+import { questionsFromDraft, type DraftItem } from './exerciseItems';
 import type { ExerciseType, LearningScope, Question, ScopeList, ScopeStatus } from './types';
 const asApiScope = (scope: StoredScope): LearningScope => ({ scopeId: scope.scopeId, courseId: scope.courseId, sectionId: scope.sectionId, week: scope.week, materialId: scope.materialId, startPage: scope.startPage, endPage: scope.endPage, title: scope.title, exerciseType: scope.exerciseType, questions: scope.questions, status: scope.status, updatedAt: scope.updatedAt, startDate: scope.startDate, endDate: scope.endDate });
 /** 게시 기간 검사: "YYYY-MM-DD" 형식, 종료일 ≥ 시작일(서버도 같은 규칙으로 400 INVALID_INPUT). */
@@ -95,8 +96,8 @@ function mockGenerateExercises(input: { courseId: number; materialId: number; st
 type ScopeDetailResponse = { scopeId: number; courseId: number; sectionId: number; week: number; startDate: string; endDate: string; materialId: number | null; startPage: number | null; endPage: number | null; title: string | null; exerciseType: ExerciseType | null; /** 명세에는 있지만 서버가 아직 안 줄 수 있어요. */ questions?: unknown; status: ScopeStatus; updatedAt: string };
 type ScopeRow = { scopeId: number; week: number; startDate: string; endDate: string; pdfPages: string | null; title: string | null; exerciseType?: ExerciseType | null; status: ScopeStatus; participants: number | null; accuracy: number | null };
 type ScopeListResponse = { studentCount: number; scopes: ScopeRow[] };
-type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType; /** 게시 기간(선택, YYYY-MM-DD). 빼면 POST는 자동 계산, PUT은 기존 기간 유지 */ startDate?: string; endDate?: string; /** 명세(11.28): 문제를 통째로 보냅니다. 서버가 아직 안 받으면 무시돼요. */ questions?: ApiQuestion[] };
-type ApiQuestion = { questionId?: number; format: string; sentence: string; choices?: string[]; answer: string; sourcePage?: number; explanation?: string };
+/** 범위 저장 본문. 문항은 받지 않아요(보내도 버려집니다) — 문항은 PUT .../ai/exercises/items/{itemId}로 저장합니다. */
+type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType; /** 게시 기간(선택, YYYY-MM-DD). 빼면 POST는 자동 계산, PUT은 기존 기간 유지 */ startDate?: string; endDate?: string };
 export type GenerateExercisesInput = { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number; sectionId?: number; week?: number; title?: string; scopeId?: number };
 export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 서버의 summary_ko — 출제 근거 설명이지 주차 제목이 아닙니다. */ summary?: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
 type AiDraftResponse = { status?: string; mode?: string; summary_ko?: string; items?: unknown[]; lessonId?: string; scopeId?: number; missing_templates?: Array<{ template_id?: string; variant?: string }> };
@@ -126,30 +127,8 @@ export function pageRangeError(startPage: number, endPage: number, pageCount = 0
 const assertPageRange = (startPage: number, endPage: number) => { const error = pageRangeError(startPage, endPage); if (error) fail(400, 'INVALID_PAGE_RANGE', error); };
 
 const textOf = (value: unknown): string => typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '';
-type DraftItem = { template_id?: string; student_view?: Record<string, unknown>; grading?: Record<string, unknown> };
-/** AI 출제 초안(items[]: template_id, student_view, grading)을 화면용 Question으로 바꿉니다. */
-export function extractQuestions(payload: unknown): Question[] {
-  const items = (payload as { items?: unknown } | null)?.items;
-  if (!Array.isArray(items)) return [];
-  return (items as DraftItem[]).map((item, index) => {
-    const view = item.student_view ?? {};
-    const grading = item.grading ?? {};
-    const options = Array.isArray(view.options) ? view.options as Array<{ id?: string; text?: string }> : [];
-    const accepted = Array.isArray(grading.accepted_answers) ? grading.accepted_answers as unknown[] : [];
-    const correctOption = options.find((option) => option.id === grading.correct_option_id)?.text;
-    const format = TEMPLATE_FORMATS[item.template_id ?? ''] ?? 'MULTIPLE_CHOICE';
-    return {
-      questionId: index + 1,
-      format,
-      typeLabel: FORMAT_LABELS[format],
-      sentence: textOf(view.target_text_pt) || textOf(view.passage_pt) || textOf(view.context_ko) || textOf(view.instruction_ko) || textOf(view.character_line_ko),
-      instruction: textOf(view.instruction_ko) || undefined,
-      answer: textOf(accepted[0]) || textOf(correctOption) || textOf(grading.sample_answer_pt) || textOf(grading.sample_answer_ko),
-      choices: options.length ? options.map((option) => textOf(option.text)) : null,
-      explanation: textOf(grading.feedback_ko),
-    };
-  });
-}
+/** AI 출제 초안(items[]: template_id, student_view, grading)을 화면용 Question으로 바꿉니다. 원본은 question.draft에 남겨 문항 수정에 씁니다. */
+export const extractQuestions = questionsFromDraft;
 
 /** 범위가 비어 있는 DRAFT(서버가 주차마다 미리 만들어 두는 자리)인지 */
 const isEmptyScope = (scope: { title: string | null; pdfPages: string | null }) => scope.title == null && scope.pdfPages == null;
@@ -163,20 +142,6 @@ const liveGetScopes = async (courseId: number, sectionNumber: number): Promise<S
   return { summary: { published: published.length, scheduledOrDraft: scopes.filter((scope) => scope.status === 'SCHEDULED' || scope.status === 'DRAFT').length, avgParticipation: participation.length ? Math.round(participation.reduce((sum, value) => sum + value, 0) / participation.length) : 0 }, studentCount: data.studentCount ?? 0, scopes: scopes as ScopeList['scopes'] };
 };
 /** 서버는 제목을 100자까지 받아요(넘으면 400 INVALID_INPUT). */
-/** 서버가 내려준 문항 id(범위별). 새 문항은 questionId 없이 보내야 해서, 화면의 임시 번호와 구분하려고 기억해 둡니다. */
-const serverQuestionIds = new Map<number, Set<number>>();
-const toApiQuestions = (scopeId: number | undefined, questions: Question[]): ApiQuestion[] => {
-  const known = scopeId === undefined ? undefined : serverQuestionIds.get(scopeId);
-  return questions.map((question) => ({
-    ...(known?.has(question.questionId) ? { questionId: question.questionId } : {}),
-    format: question.format,
-    sentence: question.sentence,
-    ...(question.choices?.length ? { choices: question.choices } : {}),
-    answer: question.answer,
-    ...(question.sourcePage ? { sourcePage: question.sourcePage } : {}),
-    ...(question.explanation ? { explanation: question.explanation } : {}),
-  }));
-};
 /** 보낼 날짜만 담습니다(없으면 키를 빼서 서버 기본 동작을 따릅니다). */
 const periodBody = (input: { startDate?: string; endDate?: string }) => ({ ...(input.startDate ? { startDate: input.startDate } : {}), ...(input.endDate ? { endDate: input.endDate } : {}) });
 const clampTitle = (body: ScopeBody): ScopeBody => ({ ...body, title: body.title.slice(0, 100) });
@@ -185,7 +150,7 @@ const putScope = (scopeId: number, body: ScopeBody) => fetchRequest<{ scopeId: n
 const liveCreateScope = async (input: Omit<CreateScopeInput, 'questions'> & { questions?: Question[] }) => {
   assertPeriod(input.startDate, input.endDate);
   const sectionId = await resolveSectionId(input.courseId, input.sectionId);
-  const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title: input.title ?? '', exerciseType: input.exerciseType, ...periodBody(input), ...(input.questions?.length ? { questions: toApiQuestions(undefined, input.questions) } : {}) };
+  const body: ScopeBody = { materialId: input.materialId, startPage: input.startPage, endPage: input.endPage, title: input.title ?? '', exerciseType: input.exerciseType, ...periodBody(input) };
   const courseId = await toRealCourseId(input.courseId);
   const slot = (await rawScopes(courseId, sectionId)).scopes.find((scope) => scope.week === input.week);
   if (slot) { await putScope(slot.scopeId, body); return { scopeId: slot.scopeId, status: slot.status }; }
@@ -213,9 +178,9 @@ const normalizeQuestions = (list: unknown[]): Question[] => list.map((raw, index
 const liveGetScope = async (scopeId: number): Promise<LearningScope> => {
   const detail = await fetchRequest<ScopeDetailResponse>({ method: 'GET', path: `/prof/scopes/${scopeId}` });
   await ensureCourseMap();
-  // 명세(2026.11.28)는 상세 응답에 questions를 같이 내려주지만 서버는 아직 안 줘요. 있으면 그대로 쓰고, 없으면 예전처럼 AI 출제 초안 조회로 가져옵니다.
-  const questions = Array.isArray(detail.questions) ? normalizeQuestions(detail.questions) : await liveGetExercises(scopeId);
-  if (Array.isArray(detail.questions)) serverQuestionIds.set(scopeId, new Set(questions.map((question) => question.questionId)));
+  // 실제 문항은 AI 출제 초안에 있어요(수정도 그 문항 id로 합니다). 초안이 없을 때만 상세 응답의 questions를 씁니다.
+  const drafted = await liveGetExercises(scopeId);
+  const questions = drafted.length ? drafted : Array.isArray(detail.questions) ? normalizeQuestions(detail.questions) : [];
   return { scopeId: detail.scopeId, courseId: toSlotCourseId(detail.courseId), sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions, status: detail.status, updatedAt: detail.updatedAt, startDate: detail.startDate, endDate: detail.endDate };
 };
 const liveUpdateScope = async (scopeId: number, input: Partial<Omit<LearningScope, 'status'>>): Promise<LearningScope> => {
@@ -226,7 +191,7 @@ const liveUpdateScope = async (scopeId: number, input: Partial<Omit<LearningScop
   const body: ScopeBody = { materialId: input.materialId ?? current!.materialId ?? 0, startPage: input.startPage ?? current!.startPage ?? 1, endPage: input.endPage ?? current!.endPage ?? 1, title: input.title ?? current!.title ?? '', exerciseType: input.exerciseType ?? current!.exerciseType ?? 'GRAMMAR' };
   // 기간은 보낸 것만 바뀌고, 빼면 서버가 기존 기간을 유지해요. 게시된 범위는 기간만 반영되고 나머지는 서버가 무시합니다(200).
   const withPeriod: ScopeBody = { ...body, ...periodBody(input) };
-  const saved = await putScope(scopeId, input.questions ? { ...withPeriod, questions: toApiQuestions(scopeId, input.questions) } : withPeriod);
+  const saved = await putScope(scopeId, withPeriod);
   return { ...(input as LearningScope), ...body, scopeId, questions: input.questions ?? [], updatedAt: saved.updatedAt };
 };
 const livePublishScope = async (scopeId: number) => {
@@ -277,6 +242,18 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
   }
   // scopeTitle은 교수가 정한 주차 제목이에요. summary_ko는 출제 근거 설명이라 따로 돌려줍니다.
   return { exerciseType: input.exerciseType, scopeTitle: title, summary: draft.summary_ko, lessonId: draft.lessonId, scopeId: draft.scopeId ?? scopeId, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: extractQuestions(draft).slice(0, input.count) };
+}
+
+/** 문항 하나 수정·다시 만들기. 게시 전(DRAFT) 세트만 되고, 응답은 바뀐 문항이 들어간 세트 전체예요. */
+const itemPath = (scopeId: number, itemId: string) => `/prof/scopes/${scopeId}/ai/exercises/items/${encodeURIComponent(itemId)}`;
+/** PUT /prof/scopes/{scopeId}/ai/exercises/items/{itemId} — 문항을 통째로 보냅니다(유형 template_id·variant는 못 바꿔요). */
+export async function updateExerciseItem(scopeId: number, item: DraftItem): Promise<Question[]> {
+  if (!item.id) fail(400, 'INVALID_INPUT', '문항 id가 없어요.');
+  return questionsFromDraft(await fetchRequest<unknown>({ method: 'PUT', path: itemPath(scopeId, item.id!), body: item }));
+}
+/** POST /prof/scopes/{scopeId}/ai/exercises/items/{itemId}/regenerate — AI 출제라 수십 초 걸립니다(Body 없음). */
+export async function regenerateExerciseItem(scopeId: number, itemId: string): Promise<Question[]> {
+  return questionsFromDraft(await fetchRequest<unknown>({ method: 'POST', path: `${itemPath(scopeId, itemId)}/regenerate`, timeoutMs: AI_EXERCISE_TIMEOUT_MS }));
 }
 
 /** A19 POST /prof/scopes — 범위를 임시 저장합니다(문제는 A24가 저장). */

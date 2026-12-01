@@ -13,6 +13,8 @@ type Props = {
   onIndexChange: (index: number) => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** 서버 AI 출제 세트는 문항 수가 정해져 있어 삭제가 없어요("이 문항만 AI로 다시 만들기"를 씁니다). */
+  canDelete?: boolean;
   /** 게시된 범위는 문항을 바꿀 수 없어요. */
   locked: boolean;
   editButtonRef: RefObject<HTMLButtonElement>;
@@ -26,7 +28,7 @@ const pad = (value: number) => String(value).padStart(2, '0');
  * 교수 "문제 미리보기". 학생 연습 화면의 제시문·답안 컴포넌트를 그대로 써서 학생이 보는 모습과 같게 보여 줍니다.
  * 미리보기 안의 입력칸·보기는 눌러도 아무 일이 없어요(inert + pointer-events: none).
  */
-export function ScopeQuestionPreview({ subject, exercises, index, onIndexChange, onEdit, onDelete, locked, editButtonRef, t, language }: Props) {
+export function ScopeQuestionPreview({ subject, exercises, index, onIndexChange, onEdit, onDelete, canDelete = true, locked, editButtonRef, t, language }: Props) {
   // React 18은 inert 속성을 모르므로 직접 붙입니다(키보드 포커스·클릭이 미리보기 안으로 들어가지 않게).
   const inertRef = useCallback((node: HTMLDivElement | null) => { node?.setAttribute('inert', ''); }, []);
   if (!exercises.length) return <section className="prof-card scope-preview scope-preview--empty" aria-label={t('문제 미리보기')}><h2>{t('문제 미리보기')}</h2><p>{t('AI로 연습을 만들면 학생에게 보이는 모습이 여기에 나와요.')}</p></section>;
@@ -51,12 +53,13 @@ export function ScopeQuestionPreview({ subject, exercises, index, onIndexChange,
     <header className="scope-preview__head">
       <h2>{t('문제 미리보기')}</h2>
       <span className="scope-preview__meta">{t(typeLabelOf(exercise))} · {safeIndex + 1} / {total}</span>
-      <button type="button" className="scope-preview__delete" disabled={locked} title={lockedTitle} onClick={onDelete}>{t('삭제')}</button>
+      {/* 게시한 세트는 학생 풀이·채점 기록이 있어 고칠 수 없어요. 버튼을 숨기고 이유만 보여 줍니다. */}
+      {canDelete && !locked && <button type="button" className="scope-preview__delete" onClick={onDelete}>{t('삭제')}</button>}
     </header>
     <div className="scope-preview__panel" ref={inertRef} aria-label={language === 'en' ? 'Student view preview' : '학생 화면 미리보기'}>{body}</div>
     <footer className="scope-preview__foot">
       <div className="scope-preview__nav"><button type="button" className="btn-ghost" disabled={safeIndex === 0} onClick={() => onIndexChange(safeIndex - 1)}>← {t('이전')}</button><button type="button" className="btn-ghost" disabled={safeIndex >= total - 1} onClick={() => onIndexChange(safeIndex + 1)}>{t('다음')} →</button></div>
-      <button type="button" ref={editButtonRef} className="scope-preview__edit" disabled={locked} title={lockedTitle} onClick={onEdit}>{t('문항 수정')}</button>
+      {locked ? <small className="scope-preview__locked">{lockedTitle}</small> : <button type="button" ref={editButtonRef} className="scope-preview__edit" onClick={onEdit}>{t('문항 수정')}</button>}
     </footer>
   </section>;
 }

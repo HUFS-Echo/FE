@@ -35,23 +35,31 @@
   gap: 11px;
   min-width: 0;
 }
-/* Course material picker: the chosen PDF is the one the AI reads, so it stays visible next to the file name. */
-.pdf-file-picker {
-  flex: 0 1 38%;
-  min-width: 0;
-  max-width: 180px;
-  min-height: 30px;
-  padding: 5px 7px;
-  border: 1px solid #dce4f0;
-  border-radius: 8px;
-  background: #fff;
-  color: #2856a8;
-  font-size: 9px;
-}
-.pdf-file-picker:focus {
-  outline: 2px solid #b6cdf0;
-  outline-offset: 1px;
-}
+/* 강의자료 선택: 카드 오른쪽 "변경" 버튼으로 PDF 목록을 엽니다. AI는 선택된 PDF를 읽습니다. */
+.pdf-file-wrap { position: relative; }
+.pdf-file-change { flex: none; padding: 4px 7px; border-radius: 7px; color: #2856a8; font-size: 10px; font-weight: 600; }
+.pdf-file-change.is-open,
+.pdf-file-change:hover:not(:disabled) { background: #edf3ff; }
+.pdf-file-change:focus-visible { outline: 2px solid #b6cdf0; outline-offset: 1px; }
+.pdf-file-menu { position: absolute; top: calc(100% + 4px); right: 0; left: 0; z-index: 20; padding: 8px; border: 1px solid #dce4f0; border-radius: 12px; background: #fff; box-shadow: 0 8px 22px #1b2e4a1f; }
+.pdf-file-menu__head { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; }
+.pdf-file-menu__head b { color: #65758d; font-size: 10px; font-weight: 700; }
+.pdf-file-menu__head span { color: #9aa6b6; font-size: 10px; }
+.pdf-file-menu__list { display: grid; gap: 2px; max-height: 240px; overflow-y: auto; outline: none; }
+.pdf-file-menu__option { display: flex; align-items: center; gap: 9px; padding: 7px; border-radius: 9px; cursor: pointer; }
+.pdf-file-menu__option:hover,
+.pdf-file-menu__option.is-active { background: #f5f8fc; }
+.pdf-file-menu__list:focus-visible .pdf-file-menu__option.is-active { box-shadow: inset 0 0 0 2px #b6cdf0; }
+.pdf-file-menu__option.is-selected { background: #edf3ff; }
+.pdf-file-menu__option .pdf-icon { flex: none; width: 26px; height: 30px; font-size: 8px; }
+.pdf-file-menu__option > span:nth-child(2) { flex: 1; min-width: 0; }
+.pdf-file-menu__option b,
+.pdf-file-menu__option small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-file-menu__option b { color: #233653; font-size: 11.5px; font-weight: 700; }
+.pdf-file-menu__option.is-selected b { color: #2856a8; }
+.pdf-file-menu__option small { margin-top: 2px; color: #8794a7; font-size: 9.5px; }
+.pdf-file-menu__option > i { flex: none; color: #2856a8; font-size: 12px; font-style: normal; font-weight: 700; }
+.pdf-file-menu__note { margin: 6px 4px 2px; color: #9aa6b6; font-size: 9px; }
 /* Scan-only PDFs upload fine but fail at generation time, so the requirement is stated next to the drop zone. */
 .pdf-drop-note {
   display: block;
@@ -188,7 +196,7 @@
 }
 /* 게시된 범위: 기간 외 입력은 막아 둡니다. */
 .exercise-type-picker__options button:disabled,
-.pdf-file-picker:disabled,
+.pdf-file-change:disabled,
 .exercise-list button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
@@ -272,3 +280,11 @@
 
 /* 취약점 리포트: AI 주간 분석이 지난 요약일 때(stale) */
 .report-summary__stale { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #fdf1e2; color: #b26a1f; font-family: var(--font-sans, inherit); font-size: 10.5px; font-weight: 700; letter-spacing: 0; text-transform: none; vertical-align: middle; }
+
+/* 문항 수정 팝업: 서버 문항 저장·다시 만들기 상태 */
+.scope-editor__template { display: block; margin-top: 2px; color: #9aa3ad; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; font-weight: 500; text-align: right; }
+fieldset.scope-editor__body { min-width: 0; margin: 0; border: 0; }
+fieldset.scope-editor__body:disabled { opacity: 0.6; }
+.scope-editor__status { margin: 0 26px 8px; color: #146e7a; font-size: 12px; }
+.scope-editor__retry { margin-left: 6px; color: #2856a8; font-size: 12px; font-weight: 700; text-decoration: underline; }
+.scope-preview__locked { color: #8794a7; font-size: 11px; }

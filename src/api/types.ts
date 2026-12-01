@@ -20,6 +20,8 @@ export type ProfCourses = { courses: ProfCourse[]; current: { courseId: number; 
 export type Question = { questionId: number; /** 서버 문항 id(예: "question-1"). 제출 multipart의 필드 이름으로 씁니다. */ itemId?: string; /** answerType이 CHOICE일 때 choices와 같은 순서의 선택지 id(제출은 id로 보냅니다). */ choiceIds?: string[]; format: QuestionFormat; sentence: string; answer: string; choices?: string[] | null; sourcePage?: number; /** 프론트 제안: 학습 화면에 맞춘 문항별 지시문입니다. */ instruction?: string; /** 프론트 제안: A21/A22/A24 생성 응답에 추가가 필요한 해설입니다. */ explanation?: string; /** 프론트 제안: 기존 학생 화면에서 사용하던 형식 라벨입니다. */ typeLabel?: string; /** 실제 제시 문장입니다. */ prompt?: string | null; /** 문장 내용과 분리된 제시 방식입니다. */ promptType?: 'audio' | 'boo' | 'sentence' | 'reading' | null; answerType?: AnswerType; audioUrl?: string | null } & QuestionEditFields;
 /** 프론트 제안: 문항 수정 API에 포함 요청 — 교수 문항 수정 팝업의 유형별 칸(A24/A21 명세에 없음) */
 export type QuestionEditFields = {
+  /** 서버 AI 출제 문항의 원본과 칸 위치. 있으면 문항 수정·다시 만들기를 서버 API로 합니다(목 문항에는 없어요). */
+  draft?: import('./exerciseItems').DraftMeta;
   /** 화면이 쓰는 문항 유형. 서버 format과 별개로 목 저장에서 유형을 지키려고 둡니다. */
   editFormat?: QuestionFormat;
   passage?: string;

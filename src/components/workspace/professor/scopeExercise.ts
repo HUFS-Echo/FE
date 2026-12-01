@@ -1,5 +1,6 @@
 import type { Question, QuestionFormat } from '../../../api/types';
 import { FORMAT_LABELS } from '../../../api/practiceSets';
+import { draftItemFromEdit, type DraftItem, type DraftMeta } from '../../../api/exerciseItems';
 
 export type ScopeSubject = '포르투갈어 문법' | '포르투갈어 읽기와 쓰기' | '포르투갈어 회화';
 
@@ -19,6 +20,8 @@ export type Exercise = {
   /** 프론트 제안: 문항 수정 API에 포함 요청 */ pronunciationWords?: string[];
   /** 프론트 제안: 문항 수정 API에 포함 요청 */ recordLimitSec?: number;
   /** 프론트 제안: 문항 수정 API에 포함 요청 */ audioText?: string;
+  /** 서버 AI 출제 문항이면 원본·문항 id. 수정은 PUT .../ai/exercises/items/{itemId}로 저장해요(목 문항에는 없음). */
+  draft?: DraftMeta;
 };
 
 /** 문항 수정 팝업의 칸 구성(피그마 11종 + 모르는 유형의 기본형) */
@@ -61,7 +64,14 @@ export function exerciseFromQuestion(question: Question, index: number): Exercis
     ...(question.choices?.length ? { options: question.choices } : {}),
     ...(type ? { type } : {}), ...(question.typeLabel ? { typeLabel: question.typeLabel } : {}), ...(question.instruction ? { instruction: question.instruction } : {}),
     ...extra,
+    ...(question.draft ? { draft: question.draft } : {}),
   };
+}
+
+/** 고친 문항 → 문항 수정 API(PUT .../items/{itemId})에 보낼 문항 전체. 서버 문항이 아니면 null */
+export function exerciseToDraftItem(exercise: Exercise): DraftItem | null {
+  if (!exercise.draft) return null;
+  return draftItemFromEdit(exercise.draft, { prompt: exercise.prompt, answer: exercise.answer, explanation: exercise.explanation, options: exercise.options, instruction: exercise.instruction ?? '', passage: exercise.passage, question: exercise.question, acceptedAnswers: exercise.acceptedAnswers, mustInclude: exercise.mustInclude, exampleAnswer: exercise.exampleAnswer, audioText: exercise.audioText });
 }
 
 /**
