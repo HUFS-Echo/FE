@@ -69,12 +69,16 @@ export type FetchRequest = {
 };
 
 const AUTH_PATHS = ['/auth/login', '/auth/signup', '/auth/refresh'];
+/** 'true'면 /auth/* 요청을 상대 경로로 보냅니다. 백엔드 refresh 쿠키가 SameSite=Lax라서, 주소가 다른 서버로 직접 보내면 브라우저가 쿠키를 저장하지 않아요. */
+const AUTH_SAME_ORIGIN = import.meta.env.VITE_AUTH_SAME_ORIGIN === 'true';
 
 function buildUrl(path: string, query?: FetchQuery) {
   const params = new URLSearchParams();
   Object.entries(query ?? {}).forEach(([key, value]) => { if (value !== undefined && value !== null && value !== '') params.set(key, String(value)); });
   const qs = params.toString();
-  return `${API_BASE_URL.replace(/\/$/, '')}${path}${qs ? `?${qs}` : ''}`;
+  // /auth/*는 refresh 쿠키를 주고받는 요청이라, 설정이 켜져 있으면 프론트와 같은 주소로 보냅니다(개발 서버·Vercel이 백엔드로 중계).
+  const base = AUTH_SAME_ORIGIN && path.startsWith('/auth/') ? '' : API_BASE_URL.replace(/\/$/, '');
+  return `${base}${path}${qs ? `?${qs}` : ''}`;
 }
 
 type RefreshResult = { token: string | null; /** 서버가 재발급을 거절함(쿠키 없음·만료). 네트워크 오류는 false */ rejected: boolean };

@@ -1,3 +1,6 @@
 {
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/auth/:path*", "destination": "https://101-79-26-202.sslip.io/auth/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }
