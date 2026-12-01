@@ -39,7 +39,7 @@ export function CorrectionHistory({ onCustomPractice, subject, onToast }: Props)
   const courseId = getCourseIdFromLegacySubject(subject);
   const weeksApi = useApi(() => getCourseWeeks(courseId), [courseId]);
   const week = filter === 0 ? undefined : filter;
-  const corrections = useApi(() => getCorrections({ week }), [week]);
+  const corrections = useApi(() => getCorrections({ week, courseId }), [week, courseId]);
   const items = corrections.data?.items ?? [];
   const weeks = weeksApi.data?.weeks ?? [];
   const selectedLabel = filter === 0 ? '전체' : `${filter}주차`;
@@ -126,7 +126,7 @@ export function CorrectionHistory({ onCustomPractice, subject, onToast }: Props)
         setComment('');
         onToast('이미 신고한 교정이에요.');
       } else {
-        setReportError('보내지 못했어요. 잠시 후 다시 시도해 주세요.');
+        setReportError(error instanceof ApiError && error.errorCode === 'REPORT_NO_COURSE' ? error.message : '보내지 못했어요. 잠시 후 다시 시도해 주세요.');
       }
     } finally {
       setSubmittingReport(false);

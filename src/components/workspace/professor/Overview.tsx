@@ -3,6 +3,7 @@ import { useProfessorLanguage } from './ProfessorLanguageContext';
 import { getDashboard } from '../../../api/dashboard';
 import { getFeedbackReports } from '../../../api/feedbackReports';
 import { useApi, ApiErrorState, ApiLoadingState, ApiEmptyState } from '../../../api/useApi';
+import { USE_MOCK } from '../../../api/client';
 type Props = { onNavigate: (path: string) => void; onToast: (message: string) => void };
 const courseIdForFilter = { grammar: 1, writing: 2, speaking: 3 } as const;
 const subjectNames: Record<ProfFilters['course'], string> = { writing: '포르투갈어 읽기와 쓰기', grammar: '포르투갈어 문법', speaking: '포르투갈어 회화' };
@@ -15,10 +16,12 @@ export function Overview({ onNavigate }: Props) {
   const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week, status: 'OPEN' }), [courseId, sectionId, filters.week]);
   const dashboard = dashboardApi.data; const sectionSize = dashboard?.studentCount ?? 0;
   const subject = t(dashboard?.courseTitle ?? subjectNames[filters.course]); const sectionLabel = t(filters.section === '01' ? '01분반' : '02분반');
-  const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
+  // 서버가 정해 준 주차(쿼리를 생략하면 이번 주)를 우선 보여 줍니다.
+  const shownWeek = dashboard?.week ?? filters.week;
+  const weekLabel = language === 'en' ? `Week ${shownWeek}` : `${shownWeek}주차`;
   const feedbackCount = feedbackApi.data?.counts.open ?? 0;
   const rows = filters.section === '02' ? [] : dashboard?.students ?? [];
-  const dateText = dashboard?.startDate && dashboard.endDate ? `${dashboard.startDate.slice(5).replace('-', '.')}–${dashboard.endDate.slice(5).replace('-', '.')}` : weekDates[filters.week] ?? '';
+  const dateText = dashboard?.startDate && dashboard.endDate ? `${dashboard.startDate.slice(5).replace('-', '.')}–${dashboard.endDate.slice(5).replace('-', '.')}` : USE_MOCK ? weekDates[filters.week] ?? '' : '';
   const retryAll = () => { dashboardApi.retry(); feedbackApi.retry(); };
   return <div className="prof-page">
     {(dashboardApi.error || feedbackApi.error) && <ApiErrorState error={dashboardApi.error ?? feedbackApi.error!} onRetry={retryAll}/>}

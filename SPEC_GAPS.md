@@ -323,3 +323,9 @@ A14 weeks에 범위가 없는 주차의 status 값 미정 (프론트는 null →
 ### 54. 주차 문제 목록·자유 연습 보기 — B2 `GET /api/lessons`, `GET /api/practice/{mode}`
 - **서버:** `GET /api/lessons?sectionId=`는 수강 분반의 풀 수 있는 주차 문제 목록(수강하지 않는 분반은 404), `GET /api/practice/{mode}`는 자유 연습 문제 보기(지원하지 않는 mode는 400)입니다.
 - **프론트:** API 함수 `getWeeklyLessons(sectionId)`, `getPracticeView(mode)`를 만들어 두었지만 화면은 부르지 않습니다. 학생 홈(`practice.lessonId`)과 주차 목록(`weeks[].lessonId`)이 `lessonId`를 이미 주고, 자유 연습은 `POST /api/attempts { mode, courseId }`가 문제까지 내려주기 때문입니다. 학생용 과목 응답에는 `sectionId`도 없습니다.
+
+### 55. 교정 기록·신고·반 현황·다음 수업 설명 (명세 11.28)
+- **교정 기록 `GET /student/corrections`:** 과목 화면에서는 `courseId`를 같이 보냅니다(안 보내면 여러 과목의 같은 주차가 한 탭으로 합쳐져요). `size`는 1~100으로 제한하고, `nextCursor`를 따라 모든 페이지를 모읍니다. `newCount`·`weeks`는 **첫 페이지 값**을 씁니다(첫 페이지를 조회하면 서버가 새 교정을 본 것으로 표시해서 뒤 페이지의 `newCount`는 0이에요). 사이드바 "새 교정" 배지는 현재 과목 기준으로 첫 페이지 1건만 요청합니다. 첫 페이지 조회가 곧 "본 것" 표시라서, 교정 기록 화면이나 사이드바를 한 번 열면 배지가 사라집니다.
+- **신고 `POST /corrections/{id}/reports`:** 코멘트는 500자까지입니다(넘으면 보내기 전에 안내). 과목 없이 시작한 자유 연습의 교정은 400 `REPORT_NO_COURSE`라서 그 문구를 그대로 보여 줍니다.
+- **반 현황 `GET /prof/dashboard`:** 응답의 `courseId`·`sectionId`를 타입에 반영했고, 화면의 주차 표시는 서버가 정해 준 `week`(쿼리를 생략하면 이번 주)를 우선합니다. 분반에 주차가 없어 `week`·날짜가 null이면 날짜를 비웁니다(목업용 고정 날짜는 데모에서만).
+- **다음 수업 설명 `POST /prof/insights`:** 채점된 답안(`stats.assessed`)이 있는 문항 중 오답률이 가장 높은 문항으로 요청합니다. 채점된 답안이 하나도 없으면 요청하지 않고 "아직 채점된 답안이 없어요."를, 422(교재 근거 없음)이면 "교재 근거 승인이 필요해요."를 보여 줍니다. 503 `AI_UNAVAILABLE`은 오류로 전달해 화면의 "다시 시도"로 이어집니다.

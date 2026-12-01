@@ -83,24 +83,26 @@ async function liveWeeklyReport(filters: ApiQuery): Promise<WeeklyReport> {
 async function liveInsights(filters: ApiQuery): Promise<Insights> {
   const found = await liveWeeklyFacts(filters);
   const items = found?.facts.items ?? [];
-  const target = [...items].sort((a, b) => (b.stats?.incorrectRatePercent ?? 0) - (a.stats?.incorrectRatePercent ?? 0))[0];
-  if (!found || !target) return { headline: '아직 분석할 학습 기록이 없어요.', body: '', generatedAt: new Date().toISOString() };
+  const now = () => new Date().toISOString();
+  if (!found || !items.length) return { headline: '아직 분석할 학습 기록이 없어요.', body: '', generatedAt: now() };
+  // 설명은 채점된 답안이 있는 문항에서만 만들 수 있어요(없으면 422 INSUFFICIENT_EVIDENCE). 그중 오답률이 가장 높은 문항을 고릅니다.
+  const target = items.filter((item) => (item.stats?.assessed ?? 0) > 0).sort((a, b) => (b.stats?.incorrectRatePercent ?? 0) - (a.stats?.incorrectRatePercent ?? 0))[0];
+  if (!target) return { headline: '아직 채점된 답안이 없어요.', body: '', generatedAt: now() };
   const key = `${found.scope.scopeId}:${target.itemId}`;
   const cached = insightCache.get(key);
   if (cached) return cached;
   let report: TeacherReport;
   try { report = await fetchRequest<TeacherReport>({ method: 'POST', path: '/prof/insights', body: { scopeId: found.scope.scopeId, itemId: target.itemId } }); }
   catch (error) {
-    // 서버는 교수가 교재 근거를 승인한 문항에만 설명을 만들어 줘요(승인 전에는 422 INSUFFICIENT_EVIDENCE).
-    if (error instanceof ApiError && error.code === 422) return { headline: '다음 수업 설명을 만들려면 교재 근거 승인이 필요해요.', body: '', generatedAt: new Date().toISOString() };
+    // 채점된 답안이 있어도 교수가 교재 근거를 승인한 문항에만 설명을 만들어 줘요(승인 전에는 422 INSUFFICIENT_EVIDENCE).
+    if (error instanceof ApiError && error.code === 422) return { headline: '다음 수업 설명을 만들려면 교재 근거 승인이 필요해요.', body: '', generatedAt: now() };
     throw error;
   }
   const [headline = '', ...rest] = report.teacherScriptKo ?? [];
-  const insights = { headline, body: rest.join(' '), generatedAt: new Date().toISOString() };
+  const insights = { headline, body: rest.join(' '), generatedAt: now() };
   insightCache.set(key, insights);
   return insights;
-}
-/** B16 POST /prof/insights { scopeId, itemId } */
+}/** B16 POST /prof/insights { scopeId, itemId } */
 export function getInsights(filters: ApiQuery = {}) { return USE_MOCK ? mockInsights(filters) : liveInsights(filters); }
 /** B17 GET /prof/reports/weekly?scopeId= — 문항별 통계를 오류 유형별로 모아 보여 줍니다. */
 export function getWeeklyReport(filters: ApiQuery = {}) { return USE_MOCK ? mockWeeklyReport(filters) : liveWeeklyReport(filters); }
