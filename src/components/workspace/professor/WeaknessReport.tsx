@@ -9,14 +9,14 @@ type ReportRow = { name: string; students: number; count: number; rate: number |
 const courseSlotForFilter = { grammar: 1, writing: 2, speaking: 3 } as const;
 const subjects = { grammar: '포르투갈어 문법', writing: '포르투갈어 읽기와 쓰기', speaking: '포르투갈어 회화' } as const;
 export function WeaknessReport() {
-  const { filters } = useProfFilters(); const { t, language } = useProfessorLanguage();
+  const { filters, courseTitle } = useProfFilters(); const { t, language, serverTextVersion } = useProfessorLanguage();
   const courseSlot = courseSlotForFilter[filters.course]; const sectionNumber = Number(filters.section) || 1;
   const params = { courseId: courseSlot, sectionId: sectionNumber, week: filters.week };
-  const summaryApi = useApi(() => getWeeklySummary(params), [courseSlot, sectionNumber, filters.week]);
-  const reportApi = useApi(() => getErrorReport(params), [courseSlot, sectionNumber, filters.week]);
+  const summaryApi = useApi(() => getWeeklySummary(params), [courseSlot, sectionNumber, filters.week, serverTextVersion]);
+  const reportApi = useApi(() => getErrorReport(params), [courseSlot, sectionNumber, filters.week, serverTextVersion]);
   const [open, setOpen] = useState(0); const [showAll, setShowAll] = useState(false);
   useEffect(() => { setOpen(0); setShowAll(false); }, [filters.course, filters.section, filters.week]);
-  const subjectLabel = t(subjects[filters.course]); const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
+  const subjectLabel = courseTitle || t(subjects[filters.course]); const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
   const report = reportApi.data;
   const reportRows: ReportRow[] = (report?.errors ?? []).map((item) => ({ name: item.label, students: item.studentCount, count: item.count, rate: item.rate, example: item.example, examples: item.moreExamples }));
   const visibleRows = showAll ? reportRows : reportRows.slice(0, 2);

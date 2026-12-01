@@ -9,9 +9,9 @@ import { getScopeStatusLabel } from '../../../lib/statusLabels';
 const courseIdForFilter = { grammar: 1, writing: 2, speaking: 3 } as const;
 type Props = { refreshToken: number; onErrorChange: (error: Error | null) => void; onDataChange: (data: ScopeList | null) => void; onNavigate: (path: string) => void };
 export function ScopeListCard({ refreshToken, onErrorChange, onDataChange, onNavigate }: Props) {
-  const { filters } = useProfFilters(); const { t, language } = useProfessorLanguage();
+  const { filters } = useProfFilters(); const { t, language, serverTextVersion } = useProfessorLanguage();
   const courseId = courseIdForFilter[filters.course]; const sectionId = Number(filters.section);
-  const scopesApi = useApi(() => getScopes(courseId, sectionId), [courseId, sectionId, refreshToken]);
+  const scopesApi = useApi(() => getScopes(courseId, sectionId), [courseId, sectionId, refreshToken, serverTextVersion]);
   useEffect(() => { const refresh = () => scopesApi.retry(); window.addEventListener('hufs-demo-change', refresh); return () => window.removeEventListener('hufs-demo-change', refresh); }, [scopesApi.retry]);
   useEffect(() => { onErrorChange(scopesApi.error); }, [onErrorChange, scopesApi.error]);
   useEffect(() => { onDataChange(scopesApi.data ?? null); }, [onDataChange, scopesApi.data]);

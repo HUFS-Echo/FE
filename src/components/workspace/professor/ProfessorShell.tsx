@@ -15,12 +15,12 @@ const nav = [['/prof', '반 학습 현황', '◫'], ['/prof/scope/new', '학습 
 const courseIdForFilter = { grammar: 1, writing: 2, speaking: 3 } as const;
 export function ProfessorShell({ path, session, onNavigate, onSessionUpdate, onToast, onLogout, onReset, onReplay, externalError, onRetryExternal }: Props) {
   const [collapsed, setCollapsed] = useState(false);
-  const { filters } = useProfFilters();
-  const { t, language } = useProfessorLanguage();
+  const { filters, courseTitle } = useProfFilters();
+  const { t, language, serverTextVersion } = useProfessorLanguage();
   const courseId = courseIdForFilter[filters.course];
   const sectionId = Number(filters.section);
-  const coursesApi = useApi(() => getProfessorCourses(), []);
-  const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week }), [courseId, sectionId, filters.week]);
+  const coursesApi = useApi(() => getProfessorCourses(), [serverTextVersion]);
+  const feedbackApi = useApi(() => getFeedbackReports({ courseId, sectionId, week: filters.week }), [courseId, sectionId, filters.week, serverTextVersion]);
   useEffect(() => {
     const refreshBadge = () => feedbackApi.retry();
     window.addEventListener('hufs-demo-change', refreshBadge);
@@ -32,7 +32,7 @@ export function ProfessorShell({ path, session, onNavigate, onSessionUpdate, onT
   const shellError = externalError ?? coursesApi.error ?? feedbackApi.error;
   const retryShellData = () => { onRetryExternal?.(); coursesApi.retry(); feedbackApi.retry(); };
   const current = route === '/prof' ? '/prof' : route;
-  const course = coursesApi.data?.courses.find((item) => item.courseId === courseId)?.title ?? { grammar: '포르투갈어 문법', writing: '포르투갈어 읽기와 쓰기', speaking: '포르투갈어 회화' }[filters.course];
+  const course = courseTitle || t(coursesApi.data?.courses.find((item) => item.courseId === courseId)?.title ?? '') || t({ grammar: '포르투갈어 문법', writing: '포르투갈어 읽기와 쓰기', speaking: '포르투갈어 회화' }[filters.course]);
   const sectionLabel = t(filters.section === '01' ? '01분반' : '02분반');
   const weekLabel = language === 'en' ? `Week ${filters.week}` : `${filters.week}주차`;
   return <div className={`prof-shell ${collapsed ? 'is-collapsed' : ''}`}>

@@ -88,7 +88,7 @@ function mockGenerateExercises(input: { courseId: number; materialId: number; st
   if (rangeError) fail(400, 'INVALID_PAGE_RANGE', rangeError);
   // 목: 피그마 문항 수정 팝업 11종 예시(문법 5 · 작문·독해 3 · 회화 3)를 과목별로 돌려줍니다.
   const seeds = MOCK_SCOPE_EXERCISES[input.exerciseType] ?? MOCK_SCOPE_EXERCISES.GRAMMAR;
-  return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: seeds.slice(0, Math.max(1, input.count)).map((seed) => ({ ...seed })) };
+  return { exerciseType: input.exerciseType, scopeTitle: input.courseId === 1 ? '부정관사와 명사의 성·수 일치' : input.courseId === 2 ? '학교 파티 일기 쓰기' : '집과 생활 공간 묘사', summary: `${input.startPage}–${input.endPage}쪽에서 ${input.count}문항을 만들었어요.`, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: seeds.slice(0, Math.max(1, input.count)).map((seed) => ({ ...seed })) };
 }, 'AI 연습 문제를 만들었어요.'); }
 
 // ───────────────────────── 실제 서버 연동 ─────────────────────────
@@ -98,7 +98,7 @@ type ScopeListResponse = { studentCount: number; scopes: ScopeRow[] };
 type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType; /** 게시 기간(선택, YYYY-MM-DD). 빼면 POST는 자동 계산, PUT은 기존 기간 유지 */ startDate?: string; endDate?: string; /** 명세(11.28): 문제를 통째로 보냅니다. 서버가 아직 안 받으면 무시돼요. */ questions?: ApiQuestion[] };
 type ApiQuestion = { questionId?: number; format: string; sentence: string; choices?: string[]; answer: string; sourcePage?: number; explanation?: string };
 export type GenerateExercisesInput = { courseId: number; materialId: number; startPage: number; endPage: number; exerciseType: ExerciseType; count: number; sectionId?: number; week?: number; title?: string; scopeId?: number };
-export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
+export type GenerateExercisesResult = { exerciseType: ExerciseType; scopeTitle: string; /** 서버의 summary_ko — 출제 근거 설명이지 주차 제목이 아닙니다. */ summary?: string; /** 명세(11.28): 초안이 저장됐을 때만 */ lessonId?: string; scopeId?: number; instruction: string; questions: Array<Omit<Question, 'questionId'> & { questionId?: number }> };
 type AiDraftResponse = { status?: string; mode?: string; summary_ko?: string; items?: unknown[]; lessonId?: string; scopeId?: number; missing_templates?: Array<{ template_id?: string; variant?: string }> };
 
 /** 출제는 평균 20~50초, AI 재시도까지 가면 2분 가까이 걸립니다. */
@@ -275,7 +275,8 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
     const reason = draft.summary_ko?.trim();
     fail(422, 'INSUFFICIENT_SOURCE', `${reason ? `${reason} ` : ''}쪽 범위를 넓혀 보세요.`);
   }
-  return { exerciseType: input.exerciseType, scopeTitle: draft.summary_ko ?? title, lessonId: draft.lessonId, scopeId: draft.scopeId ?? scopeId, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: extractQuestions(draft).slice(0, input.count) };
+  // scopeTitle은 교수가 정한 주차 제목이에요. summary_ko는 출제 근거 설명이라 따로 돌려줍니다.
+  return { exerciseType: input.exerciseType, scopeTitle: title, summary: draft.summary_ko, lessonId: draft.lessonId, scopeId: draft.scopeId ?? scopeId, instruction: '문제를 읽고 답을 선택하거나 입력해 보세요.', questions: extractQuestions(draft).slice(0, input.count) };
 }
 
 /** A19 POST /prof/scopes — 범위를 임시 저장합니다(문제는 A24가 저장). */
