@@ -52,8 +52,9 @@ export function CorrectionHistory({ subject, onToast, initialWeek, onWeekChange,
   const isFree = week === 'free';
   const courseId = getCourseIdFromLegacySubject(subject);
   const weeksApi = useApi(() => getCourseWeeks(courseId), [courseId]);
-  // 교정 기록은 과목을 섞어 주차별로 보여 줍니다(카드에 과목명을 표시). 자유 연습 탭은 week가 null인 교정만 보여 줘요.
-  const corrections = useApi(() => week == null ? Promise.resolve(null) : week === 'free' ? getCorrections({ freeOnly: true }) : getCorrections({ week }), [week]);
+  // 교정 기록은 선택한 과목(courseId)의 주차별 오답만 보여 줍니다. 과목을 바꾸면 다시 조회해요. 주차 없이 전체를 부르지 않아요.
+  // 자유 연습 탭도 같은 과목에서 week가 null인 교정만 보여 줘요.
+  const corrections = useApi(() => week == null ? Promise.resolve(null) : week === 'free' ? getCorrections({ courseId, freeOnly: true }) : getCorrections({ courseId, week }), [courseId, week]);
   const items = corrections.data?.items ?? [];
   const weeks = weeksApi.data?.weeks ?? [];
   const currentWeek = weeksApi.data?.currentWeek ?? null;
