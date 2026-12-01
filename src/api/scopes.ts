@@ -58,7 +58,7 @@ function mockGenerateExercises(input: { courseId: number; materialId: number; st
 }, 'AI 연습 문제를 만들었어요.'); }
 
 // ───────────────────────── 실제 서버 연동 ─────────────────────────
-type ScopeDetailResponse = { scopeId: number; courseId: number; sectionId: number; week: number; startDate: string; endDate: string; materialId: number | null; startPage: number | null; endPage: number | null; title: string | null; exerciseType: ExerciseType | null; status: ScopeStatus; updatedAt: string };
+type ScopeDetailResponse = { scopeId: number; courseId: number; sectionId: number; week: number; startDate: string; endDate: string; materialId: number | null; startPage: number | null; endPage: number | null; title: string | null; exerciseType: ExerciseType | null; /** 명세에는 있지만 서버가 아직 안 줄 수 있어요. */ questions?: unknown; status: ScopeStatus; updatedAt: string };
 type ScopeRow = { scopeId: number; week: number; startDate: string; endDate: string; pdfPages: string | null; title: string | null; exerciseType?: ExerciseType | null; status: ScopeStatus; participants: number | null; accuracy: number | null };
 type ScopeListResponse = { studentCount: number; scopes: ScopeRow[] };
 type ScopeBody = { materialId: number; startPage: number; endPage: number; title: string; exerciseType: ExerciseType };
@@ -117,10 +117,27 @@ const liveGetExercises = async (scopeId: number): Promise<Question[]> => {
   try { return extractQuestions(await fetchRequest<unknown>({ method: 'GET', path: `/prof/scopes/${scopeId}/ai/exercises` })); }
   catch (error) { if (error instanceof ApiError && (error.code === 404 || error.code === 400)) return []; throw error; }
 };
+/** 명세의 문항 형식(questionId, format, sentence, choices, answer, sourcePage, explanation)을 화면용 Question으로 맞춥니다. */
+const normalizeQuestions = (list: unknown[]): Question[] => list.map((raw, index) => {
+  const item = (raw ?? {}) as Record<string, unknown>;
+  const page = Number(item.sourcePage);
+  return {
+    questionId: Number(item.questionId) || index + 1,
+    format: (textOf(item.format) || 'MULTIPLE_CHOICE') as Question['format'],
+    typeLabel: FORMAT_LABELS[(textOf(item.format) || 'MULTIPLE_CHOICE') as Question['format']],
+    sentence: textOf(item.sentence),
+    answer: textOf(item.answer),
+    choices: Array.isArray(item.choices) && item.choices.length ? item.choices.map((choice) => textOf(choice)) : null,
+    explanation: textOf(item.explanation),
+    ...(Number.isFinite(page) && page > 0 ? { sourcePage: page } : {}),
+  };
+});
 const liveGetScope = async (scopeId: number): Promise<LearningScope> => {
   const detail = await fetchRequest<ScopeDetailResponse>({ method: 'GET', path: `/prof/scopes/${scopeId}` });
   await ensureCourseMap();
-  return { scopeId: detail.scopeId, courseId: toSlotCourseId(detail.courseId), sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions: await liveGetExercises(scopeId), status: detail.status, updatedAt: detail.updatedAt };
+  // 명세(2026.11.28)는 상세 응답에 questions를 같이 내려주지만 서버는 아직 안 줘요. 있으면 그대로 쓰고, 없으면 예전처럼 AI 출제 초안 조회로 가져옵니다.
+  const questions = Array.isArray(detail.questions) ? normalizeQuestions(detail.questions) : await liveGetExercises(scopeId);
+  return { scopeId: detail.scopeId, courseId: toSlotCourseId(detail.courseId), sectionId: detail.sectionId, week: detail.week, materialId: detail.materialId ?? 0, startPage: detail.startPage ?? 1, endPage: detail.endPage ?? 1, title: detail.title ?? '', exerciseType: detail.exerciseType ?? 'GRAMMAR', questions, status: detail.status, updatedAt: detail.updatedAt };
 };
 const liveUpdateScope = async (scopeId: number, input: Partial<Omit<LearningScope, 'status'>>): Promise<LearningScope> => {
   // PUT은 5개 필드를 모두 받으므로 비어 있는 값은 서버의 현재 값으로 채웁니다. 문제 내용은 PUT 대상이 아니라 이 요청에 포함하지 않습니다.
@@ -165,7 +182,10 @@ async function liveGenerateExercises(input: GenerateExercisesInput) {
   if (!scopeId) fail(400, 'INVALID_INPUT', '주차를 선택해 주세요.');
   const types = await fetchRequest<{ types: Array<{ type: ExerciseType; mode?: string; label: string }> }>({ method: 'GET', path: '/prof/exercise-types', query: { courseId } });
   const mode = types.types.find((item) => item.type === input.exerciseType)?.mode ?? ({ GRAMMAR: 'grammar', READING_WRITING: 'literacy', SPEAKING: 'conversation' } as const)[input.exerciseType];
-  const file = await fetchFile({ method: 'GET', path: `/prof/materials/${input.materialId}/file` });
+  let file: Awaited<ReturnType<typeof fetchFile>>;
+  try { file = await fetchFile({ method: 'GET', path: `/prof/materials/${input.materialId}/file` }); }
+  // 서버는 PDF 파일이 없는 자료(시드 자료 등)를 404로 줘요. "정보를 찾을 수 없어요"만 보이면 원인을 알기 어려워서 안내를 바꿉니다.
+  catch (error) { if (error instanceof ApiError && error.code === 404) fail(404, 'MATERIAL_FILE_MISSING', '이 강의자료는 서버에 PDF 파일이 없어서 문제를 만들 수 없어요. PDF를 새로 올려 주세요.'); throw error; }
   const body = new FormData();
   body.append('pdf', await slicePdf(file.blob, input.startPage, input.endPage), file.fileName ?? 'material.pdf');
   // label은 영역 이름이 아니라 "주차 이름"(최대 80자)입니다.
