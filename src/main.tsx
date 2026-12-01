@@ -11,6 +11,7 @@ import './styles/portal.css';
 import './styles/professor.css';
 import './styles/profile.css';
 import './styles/ivory-theme.css';
+import './styles/vocabulary.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root not found');
