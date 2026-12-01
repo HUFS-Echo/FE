@@ -42,8 +42,18 @@ export function getTodayVocab() {
   return request<VocabWord>('VOCAB2', () => mockToday(), () => fetchRequest<VocabWord>({ method: 'GET', path: '/student/vocab/today' }));
 }
 /** GET /student/vocab/test — 고른 주차 단어를 전부 섞어 출제. week가 없으면 전체 */
-export function createVocabTest(week?: number | null) {
-  return request<{ questions: VocabTestQuestion[] }>('VOCAB3', () => mockTest(week ?? undefined), () => fetchRequest<{ questions: VocabTestQuestion[] }>({ method: 'GET', path: '/student/vocab/test', query: { week: week ?? undefined } }));
+export async function createVocabTest(week?: number | null) {
+  const data = await request<{ questions: VocabTestQuestion[] }>('VOCAB3', () => mockTest(week ?? undefined), () => fetchRequest<{ questions: VocabTestQuestion[] }>({ method: 'GET', path: '/student/vocab/test', query: { week: week ?? undefined } }));
+  // 서버가 섞어 주지만, 화면에서도 문제 순서와 보기 순서를 한 번 더 섞습니다(정답 위치 answerIndex는 보기가 움직인 만큼 맞춰 줍니다).
+  return { ...data, questions: shuffleQuestions(data.questions) };
+}
+/** 문제 순서와 각 문제의 보기 순서를 무작위로 섞고, 섞인 보기에 맞게 answerIndex를 다시 계산합니다. */
+export function shuffleQuestions(questions: VocabTestQuestion[]): VocabTestQuestion[] {
+  return shuffle(questions).map((question) => {
+    const answer = question.options[question.answerIndex];
+    const options = shuffle(question.options);
+    return { ...question, options, answerIndex: Math.max(0, options.indexOf(answer)) };
+  });
 }
 /** POST /student/vocab/mistakes — 테스트를 마칠 때 한 번만 호출. 점수 기록 + 틀린 단어 갱신 */
 export function submitVocabResult(body: VocabSubmit) {
